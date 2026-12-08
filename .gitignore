@@ -13,3 +13,6 @@ wheels/
 data/**/*
 !data/**/
 !data/**/.gitkeep
+
+# idea folder
+.idea/
