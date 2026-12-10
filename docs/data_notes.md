@@ -35,7 +35,7 @@ rely on the file names.
 With 300-word chunks that overlap by 50 words, that's about 3,400 chunks. That's
 small enough to embed on my laptop in a few minutes.
 
-Content start and end pages: only known for Huyen so far (starts at index 24).
+Content start and end pages for every book are in the "Bookmarks" section below.
 
 ## Huyen – AI Engineering
 
@@ -50,8 +50,13 @@ Everything before that is cover, copyright, contents and preface.
 On average a page has about 324 words, and the fullest page has 501.
 
 13 pages have fewer than 50 words: 0, 4, 11, 23, 109, 181, 233, 454, 505, 517,
-519, 532, 534. The first few are front matter, the ones at the end are probably
-back matter. I still need to look at 109, 181, 233 and 454.
+519, 532, 534. The bookmarks explain most of them:
+- 0, 4, 11, 23: front matter (23 is the blank page before chapter 1).
+- 181, 233, 505, 517, 519: right before a new chapter or at the end of the epilogue,
+  so probably blank pages (chapters start on a right-hand page).
+- 532, 534: Index and back pages.
+- 109 (in "Preference Finetuning") and 454 (in "Model Optimization") are in the middle
+  of sections, so they're probably full-page figures. I still want to open them to check.
 
 ## A normal page from each book (index 82)
 
@@ -81,6 +86,77 @@ spaces intact, and inline comments survive too.
 
 **Géron's page 82 has 458 words**, which is over the ~390-word limit of the
 embedding model. A real example of why I need smaller chunks than a page.
+
+## Bookmarks
+
+Most PDFs have bookmarks (the clickable table of contents in the viewer's sidebar).
+`scripts/show_bookmarks.py` prints them with `doc.get_toc()`. Each bookmark has a
+level, a title and a page. Bookmark pages count from 1, so index = page − 1.
+
+Check: Huyen's chapter 1 bookmark points to index 24, the same page I found by hand.
+So the bookmarks can be trusted.
+
+**Content range for each book** (index, both ends included):
+
+| Book | Start | End | What's in it |
+|---|---|---|---|
+| Chollet | 24 (Ch. 1) | 631 | Chapters 1–20. The book's index starts at 632. |
+| Dixon | 25 (Ch. 1) | 558 | Parts I–III. Index 24 is just the "Part I" divider. Index starts at 559. |
+| Géron | 30 (Ch. 1) | 829 | Parts I–II and Appendices A–G. 28–29 is the "Part I" divider. Index starts at 830. |
+| Huyen | 24 (Ch. 1) | 519 | Chapters 1–10 and the Epilogue. Index starts at 520. |
+
+That's about 2,440 content pages out of 2,600. The "Part II/III" divider pages sit
+inside the ranges (Géron 306–307, Dixon 210 and 297), but they have almost no text,
+so they don't matter.
+
+Chollet's chapter 1 at index 24 also confirms its offset: printed page = index − 23.
+
+**"Chapter" is at a different bookmark level in each book:**
+
+| Book | Chapters | Sections | Section titles look like |
+|---|---|---|---|
+| Chollet | level 1 | level 2 (and 3) | numbered: `2.4	The engine of…` |
+| Huyen | level 1 | level 2 (and 3) | no numbers: `Modeling` |
+| Géron | level 2, under Parts | level 3 | `Gradient Descent` |
+| Dixon | level 2, under Parts | level 3 | `5 Stochastic Gradient Descent (SGD)` |
+
+So the code can't assume "level 1 = chapter". Each book needs to say which level
+holds its chapters.
+
+**Dixon's section numbers start again in every chapter.** "1 Introduction" shows up
+12 times. A section title only makes sense together with its chapter title, so a
+chunk should always carry both.
+
+**Messy titles:** Chollet puts a tab between the number and the name
+(`1.1\tArtificial intelligence…`). Huyen has trailing spaces (`Inference Optimization `,
+`Step 2. Create an Evaluation Guideline `), and one section has the same name as its
+chapter (Chapter 9 "Inference Optimization" has a section "Inference Optimization").
+Dixon has leftover LaTeX quotes: ``` A ``Grand Unification'' ```. Titles need a
+little cleaning before I use them.
+
+**Every Dixon chapter ends with Summary → Exercises → Appendix → References.**
+The References pages are lists of papers, like a book's index: lots of keywords,
+no explanations. I'll skip them.
+
+But bookmarks only know pages, not where on a page something starts. In chapter 7,
+the Appendix and References both start on index 257. Skipping that page loses the end
+of the Appendix, keeping it lets some references in. For now a few lines either way is
+fine. Later I could look for the word "References" in the text and cut exactly there.
+
+**Exercises are a trap.** Dixon and Géron end every chapter with Exercises (Dixon's
+chapter 9 has 7 pages of them). They're questions without answers, and they're worded
+just like the questions a user would ask. So an exercise like "Explain the bias–variance
+tradeoff…" could beat the real explanation in search, while answering nothing. Géron's
+Appendix A (exercise solutions, 748–783) has the opposite problem: answers without
+their questions ("3. Yes, because…").
+
+**Better than typing page ranges by hand:** skip sections by their bookmark title
+("References", "Exercises", …). A section ends where the next bookmark starts, so the
+code can find the pages itself, and it works for new books too.
+
+**Useful for my test questions later:** both Chollet (16.4.3 "Retrieval Augmented
+Generation (RAG)", index 524) and Huyen (the "RAG" section, 276–297) cover RAG.
+A question like "how do Chollet and Huyen describe RAG?" would test retrieval across books.
 
 ## Problems I found in the extracted text
 
@@ -144,7 +220,15 @@ versus transformer…`), so at least there's a hint of what the figure showed.
 
 ## What I'll do about it
 
-- Only read the real content pages of each book (start and end index per book).
+- Only read the real content pages of each book (start and end index per book, see
+  the Bookmarks section).
+- Skip References sections, using their bookmark titles. Exercises and Géron's
+  Appendix A: I'm leaning towards skipping them in version 1 and testing them later,
+  but I haven't decided yet.
+- Keep the per-book facts (file, start, end, page offset, publisher, chapter level)
+  in one settings file, so adding a book doesn't mean changing code.
+- Give every chunk its chapter and section title (cleaned up), for better citations
+  and better search.
 - Show printed page numbers in citations, since that's what a reader would look up.
 - Clean the text before splitting it: Unicode normalization, join words broken at
   line ends (both `-` and `‐`), put lines back into paragraphs, tidy up spaces and
@@ -163,6 +247,9 @@ versus transformer…`), so at least there's a hint of what the figure showed.
 - [x] Check if the Chollet PDF is scanned (it isn't)
 - [x] Replace the incomplete Dixon PDF
 - [x] Look at a page with code on it and see if the indentation survives (it does)
-- [ ] Find the start and end page of every book (try the PDF bookmarks)
-- [ ] Check the page offsets of Chollet, Dixon and Géron on a few more pages
-- [ ] Huyen: look at pages 109, 181, 233 and 454
+- [x] Find the start and end page of every book (from the PDF bookmarks)
+- [x] Check whether Dixon has References sections (yes, every chapter)
+- [ ] Decide: skip Exercises and Géron's Appendix A in version 1?
+- [ ] Check the page offsets of Dixon and Géron on a few more pages
+- [ ] Huyen: open pages 109 and 454 (probably full-page figures)
+- [ ] Write the settings file with the facts for each book
