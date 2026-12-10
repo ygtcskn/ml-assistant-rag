@@ -110,7 +110,9 @@ for every page: the number printed on it. `page.get_label()` reads it. At index 
 the labels are Chollet `'59'`, Dixon `'60'`, Géron `'53'`, Huyen `'59'`, exactly the
 numbers in each page's header or footer. So I don't need the offsets above: the code
 can ask every page for its label. That's also safer than an offset, which would go
-wrong if a book had extra pages inserted somewhere. (Checked on index 82 only so far.)
+wrong if a book had extra pages inserted somewhere. (Checked on index 82, and on the
+first and last content page of every book. Dixon really does have such a jump, see
+"Reading the content pages".)
 
 Labels aren't always numbers. At index 1 they are Chollet `'ii'`, Dixon `'i'`, Géron
 `'BackCover'` and Huyen `'Back_Cover'`. Front matter uses Roman numerals or names,
@@ -201,6 +203,72 @@ code can find the pages itself, and it works for new books too.
 Generation (RAG)", index 524) and Huyen (the "RAG" section, 276–297) cover RAG.
 A question like "how do Chollet and Huyen describe RAG?" would test retrieval across books.
 
+## Reading the content pages (`pdf_reader.py`)
+
+`read_pages(book)` reads only a book's content pages (`start_index` to `end_index`
+from `books.toml`, both included). It returns a list of pages, each with its index,
+its label and the raw text. First run:
+
+| Book | Pages read | First label | Last label |
+|---|---|---|---|
+| Chollet | 608 | `'1'` | `'608'` |
+| Huyen | 496 | `'1'` | `'496'` |
+| Géron | 800 | `'1'` | `'800'` |
+| Dixon | 534 | `'3'` | `'541'` |
+
+The page counts are exactly end − start + 1, so the ranges are read correctly.
+
+Chollet, Huyen and Géron start at page 1, and the last label equals the number of
+pages. `scripts/check_labels.py` confirms it: it compares every content page's label
+with the one before, and in these three books every label is exactly one higher than
+the last. No gaps, and no labels that aren't numbers.
+
+**Dixon's chapter 1 starts on printed page 3**, not 1. And its numbers don't add up:
+from 3 to 541 there are 539 page numbers, but I read only 534 pages. So **5 printed page
+numbers are missing somewhere.** The offset is index − 22 at the start (index 25, label
+`'3'`) and at index 82, but index − 17 at the end (index 558, label `'541'`). So the skip
+is somewhere after index 82. Either way, this is exactly where a fixed offset would
+have given wrong page numbers in citations.
+
+`scripts/check_labels.py` found where. There are 5 jumps, and each one skips exactly
+one number:
+
+| Index | Label | Comes after | Missing |
+|---|---|---|---|
+| 132 | `'111'` | 109 | 110 |
+| 211 | `'191'` | 189 | 190 |
+| 298 | `'279'` | 277 | 278 |
+| 365 | `'347'` | 345 | 346 |
+| 536 | `'519'` | 517 | 518 |
+
+5 jumps × 1 page = the 5 missing numbers. Two of the jumps come right after the
+"Part II" and "Part III" divider pages (index 210 and 297). The missing numbers are all
+even, and the page after each jump is odd. My guess: these are blank left-hand pages
+(a new part or chapter starts on a right-hand page) that were left out of the PDF.
+Not checked yet. If that's right, no text is lost, and the labels still give the right
+printed page for every page I have.
+
+Checking the first jump: index 131 (label `'109'`) is the last page of a chapter's
+References list. It starts with the header `References` / `109` and ends with the last
+reference (`Whittle, P., & Sargent, T. J. (1983)…`). So the page before the jump really
+is a chapter end. Index 132 (label `'111'`) starts with `Chapter 4` / `Feedforward Neural
+Networks`. So the first jump is exactly the gap between two chapters: chapter 3 ends on
+109, chapter 4 starts on 111, and page 110 (the blank back of 109) just isn't in the PDF.
+Nothing lost. I've only checked this first jump. Two of the others come right after the
+Part dividers, which fits the same pattern. The last two (index 365 and 536) I haven't
+looked at.
+
+That header is different from the one at index 82 (`60` / `2` / `Probabilistic Modeling`:
+page, chapter number, chapter title). Here it's the section name and then the page
+number. So Dixon has more than one header layout, and the cleaning rule for Springer
+has to handle both.
+
+**Chapter opening pages have a third layout (Dixon).** Index 132 has no header at the top,
+just `Chapter 4` and the title. At the bottom there's a block that isn't part of the text:
+`© Springer Nature Switzerland AG 2020`, `M. F. Dixon et al., Machine Learning in Finance,`,
+a `https://doi.org/…` link, and then the page number `111`. That has to go too. Also,
+section headings come out on two lines: `1` and then `Introduction`.
+
 ## Problems I found in the extracted text
 
 **Tables fall apart.** On index 40 there's a table of jobs and how exposed they
@@ -217,6 +285,12 @@ is a special character (`‐`), not the normal `-`, so a simple find-and-replace
 for `-` won't catch it. Dixon uses the normal `-` (`distribu-` / `tion`). So I need to
 handle both. I should only join words when the hyphen is at the end of a line,
 because real hyphenated words like `well-conducted` (Géron) have to stay as they are.
+
+But that rule isn't enough. Dixon's index 131 has `high-` / `dimensional` at a line
+end: a real hyphenated word ("high-dimensional") that happens to be broken there. Joining
+it would give `highdimensional`. On the same page, `regulariza-` / `tion` is a normal
+broken word that should be joined. Both use the normal `-`, so the hyphen alone can't
+tell them apart. Not solved yet.
 
 **Some letter pairs break apart or turn into special characters.** In Huyen, "offers"
 came out as `of fers`. In the PDF, "ff" is stored as a single combined character, and
@@ -268,6 +342,45 @@ them, but as loose fragments in no useful order: `Answers`, `Rules`, `Data`,
 That page is front matter, so it's skipped anyway, but figures inside chapters will
 do the same thing.
 
+## Unicode normalization (NFKC)
+
+`text_cleaner.py` has `normalize_unicode(text)`, which applies NFKC. Before using it,
+I counted which characters it would change on the content pages of each book
+(top 10 per book):
+
+- **Chollet:** `' '` (an extra-wide space) → space 817×, `…` → `...` 34×,
+  `ﬁ` 20×, `º` → `o` 2×, `ﬂ` 2×, `ﬀ` 1×
+- **Huyen:** `…` → `...` 59×, fractions like `⅞` → `7⁄8`, `½` → `1⁄2` (5× in total)
+- **Géron:** `ℓ` → `l` 50×, `ϕ` → `φ` 49×, `'\xa0'` (non-breaking space) → space 27×,
+  `…` 17×, `ℒ` → `L` 11×, `ϵ` → `ε` 8×, `½` 5×, `˙` → space + dot accent 3×,
+  `²` → `2` 2×, `³` → `3` 1×
+- **Dixon:** `ﬁ` → `fi` 2,194×, `˜` → space + tilde accent 236×, `ϵ` → `ε` 190×,
+  `ℓ` → `l` 175×, `¯` → space + bar accent 158×, `ﬂ` → `fl` 122×, `ϖ` → `π` 3×, `ϒ` → `Υ` 3×
+
+Géron printed exactly 10 lines, so it may have more characters that I didn't see.
+The other three printed fewer than 10, so their lists are complete.
+
+**Good changes (most of them):** the ligatures (`ﬁ`, `ﬂ`, `ﬀ`), the odd spaces, `…`,
+and Greek letter variants (`ϵ` → `ε`, `ϕ` → `φ`), which makes search match whichever
+version someone types.
+
+**Changes that lose a bit of meaning, all in math:**
+- `²` → `2` and `³` → `3`: "x²" becomes "x2". Only 3 times (Géron).
+- `ℓ` → `l`, `ℒ` → `L`: the fancy math letters become plain letters. Still readable.
+- `ϖ` → `π`: in math these can be two different symbols. Only 3 times (Dixon).
+- `˜`, `¯`, `˙`: these are accents from formulas (like x̃, x̄) that already came out
+  separated from their letter. NFKC turns each into a space plus an invisible accent
+  mark. That doesn't make the math worse than it already is, but it adds odd characters.
+- `º` → `o` (Chollet, 2×): not checked what it was used for.
+
+**What NFKC does not fix:** Huyen has no ligature characters at all, so the `of fers`
+problem (a space inside a word) needs a different fix. Chollet's `¡` bullets aren't on
+the list either.
+
+**Decision: I'm keeping NFKC as it is for now.** It fixes thousands of characters, and
+what it breaks is a handful of math symbols in formulas that were already broken. If math
+answers turn out bad later, I can come back to this.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -301,7 +414,13 @@ do the same thing.
 - [x] Check whether Dixon has References sections (yes, every chapter)
 - [ ] Decide: skip Exercises and Géron's Appendix A in version 1?
 - [x] Re-run `inspect_book` on the new Dixon file
-- [ ] Check the page labels on a few more pages (only index 82 so far)
+- [x] Check the page labels on a few more pages (index 82, plus the first and last content page of every book)
+- [x] Read the content pages of every book with `read_pages()` (`pdf_reader.py`)
+- [x] Find where Dixon's page labels skip 5 numbers (5 jumps of one page each, `check_labels.py`)
+- [x] Check why: are the missing Dixon pages just blank pages before a new chapter or part?
+  (Yes for the first jump, index 131/132. Index 365 and 536 not looked at.)
+- [x] See which characters NFKC changes in each book (`text_cleaner.py`)
+- [x] Decide: use NFKC as it is, or my own list of replacements? (NFKC as it is, for now)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
 - [x] Write the settings file with the facts for each book (`config/books.toml`)

@@ -3,7 +3,7 @@ from pathlib import Path
 import pymupdf
 
 BOOKS_DIR = Path("data/books")
-PAGE_NUMBER = 830
+PAGE_NUMBER = 132
 NEARLY_EMPTY = 50  # pages with fewer words than this count as "nearly empty"
 
 

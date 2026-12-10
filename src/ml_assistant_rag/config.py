@@ -9,7 +9,9 @@ def find_project_root():
             return folder
     raise FileNotFoundError("Could not find the project root (no pyproject.toml found)")
 
-CONFIG_PATH = find_project_root() / "config" / "books.toml"
+PROJECT_ROOT = find_project_root()
+CONFIG_PATH = PROJECT_ROOT / "config" / "books.toml"
+BOOKS_DIR = PROJECT_ROOT / "data" / "books"
 
 ##### Load book details from config: books.toml
 
