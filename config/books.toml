@@ -21,7 +21,7 @@ chapter_level = 1    # bookmark level that holds the chapters
 
 [[books]]
 file = "geron_hands-on-machine-learning_2e.pdf"
-title = "Hands-on Machine Learning with Scikit-Learn, Keras, and TensorFlow"
+title = "Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow"
 author = "Aurélien Géron"
 publisher = "oreilly"
 start_index = 30     # chapter 1 (28-29 is the Part I divider)

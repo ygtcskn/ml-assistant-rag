@@ -305,4 +305,4 @@ do the same thing.
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
 - [x] Write the settings file with the facts for each book (`config/books.toml`)
-- [ ] Read `config/books.toml` with Python to check it
+- [x] Read `config/books.toml` with Python to check it (`config.py` reads all four books)

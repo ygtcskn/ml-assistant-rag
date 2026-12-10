@@ -1,0 +1,26 @@
+import tomllib
+from pathlib import Path
+
+def find_project_root():
+    """Walk up from the current folder until a folder with pyproject.toml is found."""
+    cwd = Path.cwd().resolve()
+    for folder in (cwd, *cwd.parents):
+        if (folder / "pyproject.toml").is_file():
+            return folder
+    raise FileNotFoundError("Could not find the project root (no pyproject.toml found)")
+
+CONFIG_PATH = find_project_root() / "config" / "books.toml"
+
+##### Load book details from config: books.toml
+
+def load_books(config_path=CONFIG_PATH):
+    """Read the book settings and return them as a list of dictionaries."""
+    with open(config_path, "rb") as f:
+        config = tomllib.load(f)
+    return config["books"]
+
+if __name__ == "__main__":
+    for book in load_books():
+        print(book["file"])
+        print(f"    {book['title']} | {book['author']} | {book['publisher']}")
+        print(f"    pages {book['start_index']}-{book['end_index']}, chapters at level {book['chapter_level']}")
