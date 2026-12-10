@@ -28,8 +28,32 @@ listed all three parts of the book, but the pages for a lot of it just weren't t
 I replaced it with a full copy (565 pages, and the Index at the end is there now).
 Lesson: check that a downloaded book is actually complete before using it.
 
-**Dixon's PDF has no title or author saved inside it at all.** Another reason to
-rely on the file names.
+**The title and author saved inside each PDF (metadata):**
+
+| Book | Title | Author |
+|---|---|---|
+| Chollet | `Deep Learning with Python, Third Edition` | `Francois Chollet; Matthew Watson` |
+| Dixon | `''` (empty) | `''` (empty) |
+| Géron | `Hands-on Machine Learning with Scikit-Learn, Keras, and TensorFlow` | `Aurélien Géron` |
+| Huyen | `AI Engineering` | `Chip Huyen;` |
+
+Only Géron's is fully clean. Chollet's is fine but writes "Francois" without the "ç"
+and separates the authors with `;`. Huyen's has a stray `;`. Dixon's is completely
+empty. So I can't rely on metadata. The settings file will hold the titles and
+authors instead.
+
+**Title pages (index 2):**
+- Dixon: `Matthew F. Dixon • Igor Halperin • Paul Bilokon`, `Machine Learning in Finance`,
+  `From Theory to Practice`. Index 1 is a half-title page with only the title.
+- Géron: `Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow`, `SECOND EDITION`.
+  The title page writes "Hands-**On**", the metadata "Hands-**on**". I'll use the title page.
+- Chollet and Huyen: index 2 is a page of praise quotes from other people. More front
+  matter that must not end up in the RAG.
+
+**Text can be duplicated.** On Géron's title page, the list of publisher cities
+(`Boston`, `Farnham`, `Sebastopol`, `Tokyo`, `Beijing`) comes out twice in a row.
+So the extracted text can contain the same words twice, even though the page
+shows them once.
 
 **Total size:** about 2,600 pages, roughly 840,000 words, so around 1.1 million tokens.
 With 300-word chunks that overlap by 50 words, that's about 3,400 chunks. That's
@@ -81,6 +105,18 @@ the O'Reilly rule works for two books.
 
 (I've only checked these on one page each, apart from Huyen.)
 
+**The PDFs know their own printed page numbers.** PDFs can store a *page label*
+for every page: the number printed on it. `page.get_label()` reads it. At index 82
+the labels are Chollet `'59'`, Dixon `'60'`, Géron `'53'`, Huyen `'59'`, exactly the
+numbers in each page's header or footer. So I don't need the offsets above: the code
+can ask every page for its label. That's also safer than an offset, which would go
+wrong if a book had extra pages inserted somewhere. (Checked on index 82 only so far.)
+
+Labels aren't always numbers. At index 1 they are Chollet `'ii'`, Dixon `'i'`, Géron
+`'BackCover'` and Huyen `'Back_Cover'`. Front matter uses Roman numerals or names,
+and the two O'Reilly books don't even spell "back cover" the same way. That's fine,
+since I only use the content pages, where the labels are normal numbers.
+
 **Good news: code keeps its indentation.** Géron's code listings come out with their
 spaces intact, and inline comments survive too.
 
@@ -104,6 +140,13 @@ So the bookmarks can be trusted.
 | Dixon | 25 (Ch. 1) | 558 | Parts I–III. Index 24 is just the "Part I" divider. Index starts at 559. |
 | Géron | 30 (Ch. 1) | 829 | Parts I–II and Appendices A–G. 28–29 is the "Part I" divider. Index starts at 830. |
 | Huyen | 24 (Ch. 1) | 519 | Chapters 1–10 and the Epilogue. Index starts at 520. |
+
+Checked for Géron with `inspect_page`: index 829 (label `'800'`) is a blank page,
+and index 830 (label `'801'`) starts with `Index` and an alphabetical list
+(`1cycle scheduling, 361`, `accuracy`, `defined, 89`…). So the Index starts on a new
+page and nothing of it leaks into 829. The real text of Appendix G ends at 828; the
+blank page 829 is harmless. The Index page is also a good example of why I skip it:
+`importance of data over, 24` would match a question about data, but explains nothing.
 
 That's about 2,440 content pages out of 2,600. The "Part II/III" divider pages sit
 inside the ranges (Géron 306–307, Dixon 210 and 297), but they have almost no text,
@@ -177,8 +220,8 @@ because real hyphenated words like `well-conducted` (Géron) have to stay as the
 
 **Some letter pairs break apart or turn into special characters.** In Huyen, "offers"
 came out as `of fers`. In the PDF, "ff" is stored as a single combined character, and
-it doesn't come back cleanly. In Dixon it's the opposite: "defined" comes out as
-`deﬁned`, where `ﬁ` is one special character. It looks right, but a search for
+it doesn't come back cleanly. In Dixon (and Chollet: `overﬁts`, `ﬁt`) it's the
+opposite: "defined" comes out as `deﬁned`, where `ﬁ` is one special character. It looks right, but a search for
 "defined" won't find it. There's a standard fix for that kind of character called
 Unicode normalization (NFKC), which turns them back into normal letters.
 
@@ -218,6 +261,13 @@ more than a normal page with a table on it. So I can't just skip short pages.
 figure is lost. Figure captions do come through (`Figure 2-4. Seq2seq architecture
 versus transformer…`), so at least there's a hint of what the figure showed.
 
+**Text inside figures comes out as word salad.** Chollet's index 1 is a page of
+diagrams. The labels inside the diagrams are real text, so `get_text()` returns
+them, but as loose fragments in no useful order: `Answers`, `Rules`, `Data`,
+`Classical`, `programming`, `Rules`… Only the captions at the bottom read normally.
+That page is front matter, so it's skipped anyway, but figures inside chapters will
+do the same thing.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -250,6 +300,9 @@ versus transformer…`), so at least there's a hint of what the figure showed.
 - [x] Find the start and end page of every book (from the PDF bookmarks)
 - [x] Check whether Dixon has References sections (yes, every chapter)
 - [ ] Decide: skip Exercises and Géron's Appendix A in version 1?
-- [ ] Check the page offsets of Dixon and Géron on a few more pages
+- [x] Re-run `inspect_book` on the new Dixon file
+- [ ] Check the page labels on a few more pages (only index 82 so far)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
-- [ ] Write the settings file with the facts for each book
+- [x] Check that Géron's Index starts on a new page (it does, at 830)
+- [x] Write the settings file with the facts for each book (`config/books.toml`)
+- [ ] Read `config/books.toml` with Python to check it

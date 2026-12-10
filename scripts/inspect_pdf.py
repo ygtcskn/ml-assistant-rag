@@ -3,7 +3,7 @@ from pathlib import Path
 import pymupdf
 
 BOOKS_DIR = Path("data/books")
-PAGE_NUMBER = 82
+PAGE_NUMBER = 830
 NEARLY_EMPTY = 50  # pages with fewer words than this count as "nearly empty"
 
 
@@ -20,7 +20,8 @@ def inspect_page(pdf_path, page_number):
     text = page.get_text()
 
     print()
-    print(f"--- {pdf_path.name}: index {page_number} (page {page_number + 1} in your PDF viewer) ---")
+    print(f"--- {pdf_path.name}: index {page_number}, printed page label {page.get_label()!r} ---")
+    print(f"    PDF metadata: title={doc.metadata.get('title')!r}, author={doc.metadata.get('author')!r}")
     print(text)
     print(f"--- {len(text.split())} words, {len(text)} characters ---")
 
@@ -50,4 +51,4 @@ def inspect_book(pdf_path):
 # Choose what to run: remove the # in front of the one you want.
 for pdf_path in sorted(BOOKS_DIR.glob("*.pdf")):
     inspect_page(pdf_path, PAGE_NUMBER)
-    # inspect_book(pdf_path)
+    #inspect_book(pdf_path)
