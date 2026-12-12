@@ -545,6 +545,145 @@ right. Two things I haven't checked yet:
   last line would be joined with it. Almost nothing is left over at page ends, so either
   the books avoid breaking words across pages, or this happened.
 
+**Checking the joins.** I changed the test to print 5 random joined lines per book
+(a joined line is one that didn't exist on the page before cleaning), plus every joined
+line that contains `|`, the O'Reilly footer marker.
+
+- **The samples read like normal text**, with whole words and real hyphens kept:
+  `English-language`, `post-training`, `end-of-sequence`, `non-parametric`. Only 20 lines,
+  but not one broken word in them.
+- **Nothing got glued onto a footer.** Every joined line with `|` is math:
+  `p(token|past tokens)`, `DKL (P | | Q)`, `p(z|X)`, `πθ(a|s)`. So in the O'Reilly books no
+  word is broken across two pages, and in Chollet nothing is left over at page ends either.
+  The books seem to avoid it, like good typesetting does. The only exception might be
+  Dixon's `continuously-`.
+- Joined lines (Chollet 1,313, Huyen 1,486, Géron 1,932, Dixon 428) are fewer than the
+  breaks, because a line with a broken word at both ends becomes one long line.
+
+**New things the samples showed:**
+- **Huyen's math is broken too**, not just Dixon's: the cosine similarity comes out as
+  `fracA · B | | A | | | | B | |`. The `frac` is left over from a fraction.
+- **Dixon has control characters in its text:** `\rp` in
+  `parameters updates  ̄ut,  ̄vt, \rp to the new values`. `\r` is an invisible
+  "carriage return" character, probably what a math symbol turned into. Not checked yet
+  how often this happens.
+- Also seen again: Chollet's `¡` bullet, a Huyen footnote in the middle of the text
+  (`3 The prompt here contains a typo…`), and Dixon's ` ̄ut` (an accent after NFKC).
+
+## Headers and footers
+
+### O'Reilly (Huyen, Géron)
+
+`scripts/check_footers.py` looks at the last line with text on every content page and
+checks whether it ends with `| <page label>` or starts with `<page label> |`.
+
+**No page matched either pattern.** The footer isn't one line like `Get the Data | 53`,
+which is how it looks on screen. In the extracted text it's spread over several lines.
+The last line alternates, in both books:
+- **odd pages** (labels `1`, `3`, `5`…): the last line is just the page number,
+  e.g. `'3'`
+- **even pages** (`2`, `4`, `6`…): the last line is the chapter name, e.g.
+  `'Chapter 1: The Machine Learning Landscape'` (Géron),
+  `'Chapter 1: Introduction to Building AI Applications with Foundation Models'` (Huyen)
+
+So the footers of left and right pages are different. I've only seen the first 10 pages
+of each book, and only the last line, not the full footer. Not checked yet: what the lines
+before it are, and whether this holds on every page.
+
+**What it looks like in the PDF viewer (Huyen, printed page 2):** at the bottom there's
+first a footnote (`1 In this book, I use traditional ML to refer to all ML before
+foundation models.`), then a line across the page, then the footer
+`2 | Chapter 1: Introduction to Building AI Applications with Foundation Models`. So on
+even pages the footer is page number, `|`, chapter name, with the number on the left (the
+outer edge). In the text, the chapter name is the last line, so the `2` and the `|` must
+come somewhere before it. Not checked yet how exactly.
+
+**Printed page 3 is the mirror image:** a footnote (`2 For non-English languages, a single
+Unicode character can sometimes be represented as multiple tokens.`), the line, and then
+the footer `The Rise of AI Engineering | 3`, aligned to the right. So on odd pages it's the
+**section** name, `|`, page number, with the number on the right (again the outer edge).
+That fits the text, where the page number is the last line.
+
+| Page | Footer on screen | Last line in the text |
+|---|---|---|
+| even (left) | `2 \| Chapter 1: Introduction to…` | the chapter name |
+| odd (right) | `The Rise of AI Engineering \| 3` | the page number |
+
+So a page can have two things at the bottom that aren't main text: a footnote and the
+footer. Earlier I found that O'Reilly footnotes come out at the **start** of the page text,
+even though they're printed at the bottom.
+
+**In the extracted text** (`scripts/show_page_edges.py` prints the first and last lines
+of chosen pages), Huyen index 25 and 26:
+
+```
+index 25 (label '2')                     index 26 (label '3')
+first: '1 In this book, I use …'         first: '2 For non-English languages, …'
+       'large-scale, readily …'                 'The statistical nature of …'
+last:  'English should predict …'        last:  'nization method and vocabulary …'
+       '2 '                                     'The Rise of AI Engineering '
+       '| '                                     '| '
+       'Chapter 1: Introduction to …'           '3'
+```
+
+- **The footer is exactly the last 3 lines:** page number, `|`, chapter name on even pages,
+  and section name, `|`, page number on odd pages. Some pieces have a space at the end
+  (`'2 '`, `'| '`).
+- **The footnote really does come first**, before the main text, on both pages. So the
+  footer lines are the very last lines of the page, with nothing after them.
+- **There's no header at the top.** After the footnote, the page goes straight on with the
+  main text, often in the middle of a sentence.
+
+That gives a safe rule for O'Reilly footers: if the last 3 lines (without spaces at the
+ends) are `label`, `|`, anything, or anything, `|`, `label`, remove those 3 lines. Using
+the page's own label means I won't cut off a real line of text by accident. Only checked
+on these 2 pages so far.
+
+**Testing the 3-line rule on every page** (`check_footers.py`, now with a
+`has_oreilly_footer(lines, label)` function):
+
+| Book | Footer found | Not found |
+|---|---|---|
+| Huyen | 481 | 15 |
+| Géron | 761 | 39 (I printed 15 of them) |
+
+The pages without a match fall into three kinds:
+- **Last line is just the page number, with no `|` and no title.** Huyen 24, 72, 136, 182,
+  234, 276, 330, 386, 428, 472, 518; Géron 30, 64, 114, 140, 182, 204, 218, 242, 264, 308.
+  Huyen 24 and Géron 30 are chapter 1's first pages, so these are probably all chapter
+  opening pages, which only have the number at the bottom. Not checked against the
+  bookmarks yet.
+- **Empty pages:** Huyen 181, 233, 517, 519 (the blank pages I already knew from the word
+  counts) and Géron 139, 217, 307, 359.
+- **The "Part II" divider** (Géron 306): `'PART II'`, `'Neural Networks and Deep Learning'`,
+  no page number at all.
+
+So the rule needs one more case: if the last line is exactly the page's label, remove that
+one line. Empty pages and the divider have no footer, so there's nothing to remove.
+
+**With both cases** (`oreilly_footer_size(lines, label)` returns 3, 1 or 0, the number of
+footer lines at the end of the page):
+
+| Book | 3-line footer | 1-line footer | No footer |
+|---|---|---|---|
+| Huyen | 481 | 11 | 4 |
+| Géron | 761 | 24 | 15 |
+
+**Every page without a footer is either empty or the Part II divider** (Géron 306). Huyen's
+4 are the blank pages 181, 233, 517 and 519. Géron's other 14 are all empty too, including
+829, the blank page right before the Index that I found earlier. So the rule explains every
+content page of both books.
+
+Huyen's 11 one-line footers match its 10 chapters plus the Epilogue, which fits the idea
+that they're chapter opening pages. I haven't compared Géron's 24 with its chapters and
+appendices yet.
+
+**The O'Reilly footer rule is done:** remove the last 3 lines if they're `label | …` or
+`… | label`, otherwise remove the last line if it's just the label.
+
+(My first run said all 496/800 pages ended with an empty line. That was a bug in my
+script: `if line.strip` instead of `if line.strip()`, so empty lines were never removed.)
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -592,7 +731,11 @@ right. Two things I haven't checked yet:
 - [x] Dixon: print both counts for the "both" group, and test the "both halves are words" idea on "neither" (both: hyphenated always wins; halves idea: worse than just keeping)
 - [x] Decide the joining rule (especially for Dixon): one rule for all books, ~11 known mistakes accepted
 - [x] Write the joining function in `text_cleaner.py` (line-end hyphens: ~5,700 → 1)
-- [ ] Look at a sample of joined lines, and check nothing got glued onto a footer
+- [x] Look at a sample of joined lines, and check nothing got glued onto a footer (looks right, no footers)
+- [ ] Dixon: how often do control characters like `\r` show up in the text?
+- [x] O'Reilly footers: print the last few lines of a page to see the whole footer, then check the pattern on every page (3-line or 1-line footer; every other page is empty or a divider)
+- [ ] Remove O'Reilly footers in `text_cleaner.py`
+- [ ] Manning (Chollet) and Springer (Dixon) headers
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
 - [x] Write the settings file with the facts for each book (`config/books.toml`)

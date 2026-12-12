@@ -1,5 +1,6 @@
 import unicodedata
 from collections import Counter
+import random
 
 from ml_assistant_rag.config import load_books
 from ml_assistant_rag.pdf_reader import read_pages
@@ -65,16 +66,24 @@ def find_broken_lines(texts):
     return broken
 
 if __name__ == "__main__":
+    random.seed(99)
     for book in load_books():
         texts = [normalize_unicode(page["text"]) for page in read_pages(book)]
         words = count_words(texts)
         cleaned = [join_broken_words(text, words) for text in texts]
-        before = find_broken_lines(texts)
-        after = find_broken_lines(cleaned)
+
+        joined_lines = []
+        for text, new_text in zip(texts, cleaned):
+            old_lines = set(text.split("\n"))
+            for line in new_text.split("\n"):
+                if line not in old_lines:
+                    joined_lines.append(line)
+
         print(book["file"])
-        print(f"    line-end hyphens: {len(before)} before, {len(after)} after")
-        for line in after[:3]:
-            print(f"    still broken: {line[-40:]!r}")
-
-
+        print(f"    {len(joined_lines)} joined lines")
+        for line in random.sample(joined_lines, 5):
+            print(f"    sample:   {line!r}")
+        for line in joined_lines:
+            if "|" in line:
+                print(f"    has '|'  {line!r}")
 
