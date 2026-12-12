@@ -1,10 +1,10 @@
 from ml_assistant_rag.config import load_books
 from ml_assistant_rag.pdf_reader import read_pages
 
-BOOK = "huyen"
-INDEXES = [25, 26]  # Huyen's printed pages 2 and 3
-FIRST = 3           # how many lines to show from the top
-LAST = 4            # how many lines to show from the bottom
+BOOK = "chollet"
+INDEXES = [24, 296]
+FIRST = 5
+LAST = 3
 
 for b in load_books():
     if b["file"].startswith(BOOK):

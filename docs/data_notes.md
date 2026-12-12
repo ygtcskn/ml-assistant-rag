@@ -681,6 +681,66 @@ appendices yet.
 **The O'Reilly footer rule is done:** remove the last 3 lines if they're `label | …` or
 `… | label`, otherwise remove the last line if it's just the label.
 
+### Manning (Chollet)
+
+`show_page_edges.py` on index 25 and 26 (raw text, before NFKC):
+
+```
+index 25 (label '2')                         index 26 (label '3')
+first: '2'                                    first: '3'
+       'Chapter 1  What is deep learning?'       'Machine learning'
+       'tackle these questions: …'                    'knowledge stored in explicit …'
+last:  'Deep', 'learning',                     last:  '…for the Analytical '
+       'Figure 1.1  Artificial intelligence, …'  '1\t A. M. Turing, “Computing Machinery…'
+       'and deep learning'                            '2\t Although the Turing test has …'
+```
+
+- **The header is the first 2 lines:** the page number, then the chapter
+  (`Chapter 1  What is deep learning?`) on the even page, or the section (`Machine learning`)
+  on the odd page. The same left/right idea as O'Reilly, but at the top instead of the bottom.
+- **There's no footer.** The page ends with main text.
+- **Chollet's footnotes come at the end** of the page text (`1\t A. M. Turing, …`), with a tab
+  after the number. That's the opposite of O'Reilly, where they come first.
+- **Figure text can end up at the end too:** index 25 ends with the words inside the
+  figure (`Deep`, `learning`) and its caption (`Figure 1.1  Artificial intelligence, …`).
+
+**Chapter opening page (index 24, label `'1'`):** it starts with `'1'`, `'1'`,
+`'What is deep learning?'`, `'This chapter covers'`, then `¡` bullets. So the first line is
+the page number here too, but the second line is the chapter number, followed by the
+chapter title. If I remove the first 2 lines on every page, the chapter title stays, which
+is fine.
+
+**Printed page 273 (index 296):** in the viewer, its bottom has a footnote
+(`1 Kaiming He et al., "Deep Residual Learning for Image Recognition," … arxiv.org/abs/1512.03385.`).
+That's a footnote, not a footer: it belongs to this one page and can contain real
+information. In the text, the page starts with `'273'`, `'Residual connections'` (the
+header), but the footnote is **not** in the last 3 lines. The page ends with short lines
+(`'output. The final output will thus '`, `'always preserve full information '`), so this
+page probably has text next to a figure, and the reading order is different. So Chollet's
+footnotes are **not always** at the end. Not checked yet where this one ends up.
+
+Rule idea for Chollet: if the first line is the page's label, remove the first 2 lines.
+
+**Checked on every page** (`scripts/check_headers.py`, function
+`manning_header_size(lines, label)`): **all 608 content pages start with their own page
+number.** Not a single exception, and there are no empty pages in Chollet's range.
+
+The second line has 121 different values. The most common are chapter names, as expected,
+since every even page repeats its chapter: `'Chapter 15  Language models and the
+Transformer'` 22×, `'Chapter 2  The mathematical building blocks of neural networks'`
+21×, and so on. I've only looked at the top 10. The rare ones (section names, and chapter
+numbers on opening pages) are where a real sentence could hide.
+
+So I printed every second line that shows up only once. There are 40, and all of them are
+either a **chapter number** (`'1'` to `'20'`, from the opening pages) or a **section name**
+(`'Machine learning'`, `'Beware of the short-term hype'`, `'Batch normalization'`,
+`'Where are LLMs heading next?'`). No sentences and no captions. So the rule never cuts off
+real text.
+
+**The Manning header rule is done:** if the first line is the page's label, remove the
+first 2 lines. On chapter opening pages that removes the page number and the chapter
+number, and the chapter title stays.
+
 (My first run said all 496/800 pages ended with an empty line. That was a bug in my
 script: `if line.strip` instead of `if line.strip()`, so empty lines were never removed.)
 
@@ -735,7 +795,8 @@ script: `if line.strip` instead of `if line.strip()`, so empty lines were never 
 - [ ] Dixon: how often do control characters like `\r` show up in the text?
 - [x] O'Reilly footers: print the last few lines of a page to see the whole footer, then check the pattern on every page (3-line or 1-line footer; every other page is empty or a divider)
 - [ ] Remove O'Reilly footers in `text_cleaner.py`
-- [ ] Manning (Chollet) and Springer (Dixon) headers
+- [x] Manning (Chollet) headers (first line is the label on all 608 pages, remove 2 lines)
+- [ ] Springer (Dixon) headers and footers
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
 - [x] Write the settings file with the facts for each book (`config/books.toml`)
