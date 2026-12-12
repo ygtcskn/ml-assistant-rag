@@ -381,6 +381,120 @@ the list either.
 what it breaks is a handful of math symbols in formulas that were already broken. If math
 answers turn out bad later, I can come back to this.
 
+## Words broken at line ends
+
+`scripts/check_hyphens.py` finds every line (after NFKC) that ends with a hyphen and
+counts the word pairs on both sides of the break. It looks for three hyphens: the normal
+`-`, the special `‐` (U+2010) and the invisible soft hyphen `\xad` (U+00AD).
+
+| Book | Line-end hyphens | `\xad` (soft) | `‐` (special) | `-` (normal) |
+|---|---|---|---|---|
+| Chollet | 1,470 | 1,412 | 0 | 58 |
+| Huyen | 1,701 | 0 | 1,547 | 154 |
+| Géron | 2,164 | 0 | 2,046 | 118 |
+| Dixon | 443 | 0 | 0 | 443 |
+
+**Each publisher marks "broken by the layout" differently:** Chollet (Manning) with the
+invisible soft hyphen, Huyen and Géron (O'Reilly) with `‐`, and Dixon (Springer) with the
+normal `-`, the same one it uses for real hyphenated words.
+
+**The two O'Reilly books (Huyen, Géron) break words with the special `‐`.** All their top
+15 pairs use it, and all are broken words that should be joined: `exam‐ | ple,`,
+`train‐ | ing`, `How‐ | ever,`, `algo‐ | rithm`.
+
+**Their normal `-` at line ends are real hyphens.** I changed the script to print the
+pairs for each hyphen kind separately. The top 15 `-` pairs are all real hyphenated words:
+- Huyen: `domain- | specific`, `AI- | generated`, `pre- | training`, `on- | device`, `self- | hosted`
+- Géron: `mini- | batch`, `K- | Means`, `trade- | off`, `fine- | tune`, `Scikit- | Learn`
+- Chollet too: `real- | world`, `test- | time`, `three- | layer` (plus two lone dashes, `- | The`)
+
+So for Chollet, Huyen and Géron the rule is simple: at `\xad` or `‐`, remove the hyphen
+and join the halves. At `-`, keep the hyphen and also join the halves, just without
+removing anything (`real-` + `world` → `real-world`, no space). Only checked on the top 15
+per book, but not a single exception there.
+
+**Chollet breaks words with an invisible soft hyphen (`\xad`).** My first run only looked
+for `-` and `‐` and found just 58, almost all real hyphenated words
+(`sequence-to- | sequence`, `real- | world`, `three- | layer`). So I first thought Chollet
+hardly breaks words. Then I saw `rep-` / `resent the visual world` in the PDF viewer
+(printed page 267). In the text, the hyphen there is `\xad`, a soft hyphen: the viewer
+draws it as `-`, but it's a different, invisible character, and NFKC doesn't change it.
+After adding it to the script, Chollet has 1,412 soft hyphens at line ends, and the top 15
+are all broken words: `learn­ | ing`, `train­ | ing`, `represen­ | tations`, `mod­ | els`.
+So in Chollet `\xad` means "broken by the layout" and can always be removed, and the 58
+normal `-` look like real hyphens (only checked on the top pairs of the first run).
+
+Lesson: a character that looks like a hyphen on screen can be one of several characters.
+Searching for the one I expect can miss most of them.
+
+(That screenshot also shows that Chollet's bullet is a small square `■`. In the extracted
+text it comes out as `¡`.)
+
+**Dixon mixes both, with the same `-`.** Broken words (`distribu- | tion`,
+`rein- | forcement`) and real hyphenated words (`non- | linear`, `high- | dimensional`,
+`long- | term`, `Q- | learning`, `cross- | entropy`). In Dixon the hyphen alone can't
+tell them apart.
+
+**But the book itself can (mostly).** Idea: a word that was only broken by the layout
+probably also appears whole somewhere else in the book, and a real hyphenated word
+probably also appears with its hyphen in the middle of a line. `scripts/check_dictionary.py`
+counts every word in Dixon, then checks for each line-end break which form shows up
+elsewhere:
+
+| Group | Breaks | Examples |
+|---|---|---|
+| only the joined word → join | 221 | `distribu- \| tion`, `rein- \| forcement`, `super- \| vised` |
+| only the hyphenated word → keep | 141 | `G- \| learning`, `high- \| dimensional`, `cross- \| entropy` |
+| both forms | 17 | `non- \| linear`, `back- \| propagation`, `sub- \| optimal` |
+| neither form | 52 | `judg- \| ment`, `tax- \| onomy` vs `stress- \| testing`, `Monte- \| Carlo` |
+
+So 362 of 431 breaks (84%) are decided by the book alone, and the examples all look
+right. The other two groups need an extra rule:
+- **both:** probably use whichever form appears more often. I haven't printed the
+  counts yet.
+- **neither:** a mix of both kinds. One idea: if both halves are real words in the book
+  (`stress` + `testing`, `Monte` + `Carlo`), keep the hyphen. If not (`judg` + `ment`,
+  `covari` + `ates`), join. Not tested yet.
+
+`neither` also has a broken web address: `asimovinstitute.org/neural- | network-zoo`.
+There the hyphen is real and must stay.
+
+**Testing the two extra rules.** I changed `check_dictionary.py` to print both counts for
+`both`, and to split `neither` by "are both halves words on their own?". (I also had to
+stop the dictionary from counting the second half of every broken word as a word, or
+`onomy` from `tax- | onomy` would count as a real word just because of its own break.)
+
+- **both (17): the hyphenated form always wins, by a lot.** `non-linear` 89× vs
+  `nonlinear` 8×, `back-propagation` 23× vs 5×, `sub-optimal` 19× vs 1×. All 17 are real
+  hyphenated words, so "use the more common form" gets every one right.
+- **neither, both halves are words → keep (22):** all right (`stress-testing`,
+  `Monte-Carlo`, `one-layer`, `low-rank`) except one lone `-- | where`.
+- **neither, halves aren't words → join (30): mostly wrong.** Only 10 are really broken
+  words (`judg-ment`, `tax-onomy`, `covari-ates`, `con-nectivity`, `conclu-sion`). The
+  other 20 are real hyphens: prefixes that never stand alone (`non-Gaussian`,
+  `non-Markovian`, `sub-algorithms`, `self-regularizing`, `re-balances`), names
+  (`Neumann-Morgenstern`, `Wise-Banyan`), web addresses, and words with punctuation glued
+  on (`“mode- | seeking”`, `directions”—hyper- | surfaces`). The curly quotes `“ ”` aren't in
+  my `PUNCTUATION` list.
+
+So the "halves" rule makes about 21 mistakes. Simply keeping the hyphen for everything
+in `neither` makes about 11 (the 10 broken words plus `--`). Simpler and better.
+
+**Possible rule for Dixon, in one line:** join if the joined word appears more often in
+the book than the hyphenated word, otherwise keep the hyphen. That covers all four groups
+at once: only-joined → join, only-hyphenated → keep, both → the more common one,
+neither (0 vs 0) → keep. About 11 mistakes in 431 breaks (≈ 97–98% right).
+
+(Lone dashes like `- | =` are skipped by the script, because nothing is left once the
+hyphen is removed. That's why the total is 431 and not 443.)
+
+**Lone dashes:** some lines end in a `-` that isn't part of a word: Chollet `- | The`,
+Dixon `- | ,` and `- | =` (probably minus signs in formulas). The rule should only join
+when there's a letter right before the hyphen.
+
+Chollet's `hyperparameter­- | tuning` seems to have an invisible character before the
+`-`, probably a soft hyphen too. Not checked yet.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -421,6 +535,12 @@ answers turn out bad later, I can come back to this.
   (Yes for the first jump, index 131/132. Index 365 and 536 not looked at.)
 - [x] See which characters NFKC changes in each book (`text_cleaner.py`)
 - [x] Decide: use NFKC as it is, or my own list of replacements? (NFKC as it is, for now)
+- [x] Count line-end hyphens per book and per kind (`check_hyphens.py`)
+- [x] Chollet: what does `rep-` / `resent` look like in the extracted text? (a soft hyphen `\xad`)
+- [x] Look at the normal `-` pairs in Huyen and Géron: are they all real hyphenated words? (yes, top 15 of each, Chollet too)
+- [x] Dixon: sort line-end breaks with the book as its own dictionary (`check_dictionary.py`)
+- [x] Dixon: print both counts for the "both" group, and test the "both halves are words" idea on "neither" (both: hyphenated always wins; halves idea: worse than just keeping)
+- [ ] Decide the joining rule (especially for Dixon)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
 - [x] Write the settings file with the facts for each book (`config/books.toml`)
