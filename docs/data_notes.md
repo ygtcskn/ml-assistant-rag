@@ -495,6 +495,56 @@ when there's a letter right before the hyphen.
 Chollet's `hyperparameter­- | tuning` seems to have an invisible character before the
 `-`, probably a soft hyphen too. Not checked yet.
 
+### Decision: the rule for line-end hyphens
+
+I'm using one rule for all four books:
+
+- **`\xad` or `‐` at a line end:** always remove it and join the halves
+  (`train‐` + `ing` → `training`).
+- **`-` at a line end:** join if the joined word appears more often in the book than the
+  hyphenated word (`distribu-` + `tion` → `distribution`). Otherwise keep the hyphen and
+  still join the halves without a space (`high-` + `dimensional` → `high-dimensional`).
+- **Only when there's a letter right before the hyphen.** Lone dashes and minus signs
+  (`- | =`) stay as they are.
+
+There's no setting per publisher. For Chollet, Huyen and Géron the `\xad`/`‐` do the work,
+and their normal `-` are real hyphens, which the rule keeps anyway.
+
+**Known mistakes, and why I accept them:** about 11 in Dixon's 431 breaks, which is about
+0.2% of the ~5,800 line-end hyphens in all four books. They're broken words that stay
+hyphenated because the book never writes them whole (`judg-ment`, `tax-onomy`,
+`covari-ates`, `conclu-sion`). That's harmless: one odd word barely changes a 300-word
+chunk's embedding, Claude reads `judg-ment` fine, and these words appear correctly in other
+places. Getting to 100% would need an English dictionary or spell-checker, and those don't
+know words like `G-learning`, `Q-function` or `Neumann-Morgenstern`, so they'd just make
+different mistakes. If my evaluation questions ever show a retrieval miss caused by a
+hyphen, I'll come back to this.
+
+### The joining code (`join_broken_words` in `text_cleaner.py`)
+
+`count_words()` builds each book's word counts, and `join_broken_words()` glues every line
+that ends with a broken word onto the next line, removing or keeping the hyphen by the rule
+above. It works page by page. First run, counting lines that end with a hyphen right after
+a letter:
+
+| Book | Before | After |
+|---|---|---|
+| Chollet | 1,425 | 0 |
+| Huyen | 1,688 | 0 |
+| Géron | 2,158 | 0 |
+| Dixon | 431 | 1 |
+
+The only one left is in Dixon: `γ can be identified with a continuously-`. Nothing comes
+after it on its page, so maybe it's broken across two pages. Not checked yet.
+
+But "0 after" only means no line ends with a hyphen anymore. It doesn't prove the joins are
+right. Two things I haven't checked yet:
+- **Do the joined words look right?** I haven't looked at any actual results.
+- **Did a word broken at the bottom of a page get glued onto the footer?** In the O'Reilly
+  books the footer (`Get the Data | 53`) comes after the last line of text, so a broken
+  last line would be joined with it. Almost nothing is left over at page ends, so either
+  the books avoid breaking words across pages, or this happened.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -508,7 +558,7 @@ Chollet's `hyperparameter­- | tuning` seems to have an invisible character befo
   and better search.
 - Show printed page numbers in citations, since that's what a reader would look up.
 - Clean the text before splitting it: Unicode normalization, join words broken at
-  line ends (both `-` and `‐`), put lines back into paragraphs, tidy up spaces and
+  line ends (see "Decision: the rule for line-end hyphens"), put lines back into paragraphs, tidy up spaces and
   odd bullets, remove headers/footers (one rule per publisher), handle footnotes.
 - Don't split page by page. Join all of a book's pages into one long text, but keep
   track of where each page starts, so every chunk still knows its page for citations.
@@ -540,7 +590,9 @@ Chollet's `hyperparameter­- | tuning` seems to have an invisible character befo
 - [x] Look at the normal `-` pairs in Huyen and Géron: are they all real hyphenated words? (yes, top 15 of each, Chollet too)
 - [x] Dixon: sort line-end breaks with the book as its own dictionary (`check_dictionary.py`)
 - [x] Dixon: print both counts for the "both" group, and test the "both halves are words" idea on "neither" (both: hyphenated always wins; halves idea: worse than just keeping)
-- [ ] Decide the joining rule (especially for Dixon)
+- [x] Decide the joining rule (especially for Dixon): one rule for all books, ~11 known mistakes accepted
+- [x] Write the joining function in `text_cleaner.py` (line-end hyphens: ~5,700 → 1)
+- [ ] Look at a sample of joined lines, and check nothing got glued onto a footer
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
 - [x] Write the settings file with the facts for each book (`config/books.toml`)
