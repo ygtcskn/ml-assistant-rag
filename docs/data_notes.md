@@ -741,6 +741,70 @@ real text.
 first 2 lines. On chapter opening pages that removes the page number and the chapter
 number, and the chapter title stays.
 
+### Springer (Dixon)
+
+`show_page_edges.py` on six pages that cover all the layouts I knew about:
+
+| Page | First lines | Last lines |
+|---|---|---|
+| 26 (even, label `'4'`) | `'4'`, `'1'`, `'Introduction'` | main text |
+| 82 (even, label `'60'`) | `'60'`, `'2'`, `'Probabilistic Modeling'` | main text |
+| 27 (odd, label `'5'`) | `'1'`, `'Background'`, `'5'` | main text |
+| 131 (odd, References, label `'109'`) | `'References'`, `'109'` | main text (references) |
+| 25 (chapter 1 opening, label `'3'`) | `'Chapter 1'`, `'Introduction'`, then text | `'© Springer Nature Switzerland AG 2020'`, `'M. F. Dixon et al., Machine Learning in Finance,'`, `'https://doi.org/10.1007/978-3-030-41068-1_1'`, `'3'` |
+| 132 (chapter 4 opening, label `'111'`) | `'Chapter 4'`, `'Feedforward Neural Networks'`, then text | the same 4-line block, ending in `'…41068-1_4'`, `'111'` |
+
+- **Even pages:** a 3-line header: page number, chapter number, chapter title.
+- **Odd pages:** the mirror image: section number, section title, page number. The page
+  number comes **last** (outer edge again). The References page has no section number,
+  so its header is just 2 lines: `References`, page number.
+- **Chapter opening pages:** no header at the top. `Chapter 1` and the title are real
+  headings, so they stay. At the bottom there's a **4-line footer**: copyright, citation,
+  DOI link, page number.
+- **Normal pages have no footer.** They end with main text.
+
+Rule idea for Springer:
+- **Header:** if the page's label is one of the first 3 lines, it's a header. If the label
+  is the first line (even page), remove 3 lines. Otherwise (odd page), remove everything up
+  to and including the label.
+- **Footer:** if the last line is the label and the line 4 from the end starts with `©`,
+  remove the last 4 lines.
+
+**Checked on every page** (`scripts/check_headers.py`, functions
+`springer_header_size(lines, label)` and `springer_footer_size(lines, label)`), all 534
+content pages:
+
+| Header size | Pages | | Footer size | Pages |
+|---|---|---|---|---|
+| 3 lines | 501 | | 4 lines | 12 |
+| 2 lines | 19 | | none | 522 |
+| none | 14 | | | |
+
+- **12 four-line footers = 12 chapters.** Every chapter opening page has the copyright
+  footer, and no other page does.
+- **The 14 pages without a header** are the 12 chapter openings plus the 2 Part dividers.
+- **Only 2 pages have neither:** index 210 (`Part II`, `Sequential Learning`) and index 297
+  (`Part III`, `Sequential Data with Decision-Making`). On each one the whole page text is
+  just those two lines, so there's nothing to remove. Whether to keep divider pages at all
+  is a later question.
+- **The 19 two-line headers** I expect are References pages (`References`, page number).
+  I haven't printed them to be sure.
+- **Header texts seen only once** (the header lines without the page number, glued with
+  `/`): 15 of them, and all are "section number / section title", like
+  `'4 / Interaction Effects'` or `'12 / Exercises'`. No sentences. So the header rule
+  never cuts off real text.
+
+I had three typos on the first run, and they made the result look strange: the even-page
+check (`first_lines[0] == label`) was missing, so even pages came out as a 1-line header;
+I'd typed `@` instead of `©`, so no footer was ever found; and the prints were indented
+inside the page loop, so the summary printed after every page. After fixing them, the
+numbers above came out.
+
+**The Springer rule is done:** header = everything up to and including the label, if the
+label is one of the first 3 lines (3 lines on even pages, 2 or 3 on odd pages). Footer =
+the last 4 lines, if the last line is the label and the line 4 from the end starts with
+`©`.
+
 (My first run said all 496/800 pages ended with an empty line. That was a bug in my
 script: `if line.strip` instead of `if line.strip()`, so empty lines were never removed.)
 
@@ -796,7 +860,9 @@ script: `if line.strip` instead of `if line.strip()`, so empty lines were never 
 - [x] O'Reilly footers: print the last few lines of a page to see the whole footer, then check the pattern on every page (3-line or 1-line footer; every other page is empty or a divider)
 - [ ] Remove O'Reilly footers in `text_cleaner.py`
 - [x] Manning (Chollet) headers (first line is the label on all 608 pages, remove 2 lines)
-- [ ] Springer (Dixon) headers and footers
+- [x] Springer (Dixon) headers and footers (header up to the label on 520 pages, 4-line © footer on the 12 chapter openings, only the 2 Part dividers have neither)
+- [ ] Write one `remove_headers_footers` in `text_cleaner.py` with a rule per publisher (O'Reilly, Manning, Springer)
+- [ ] Decide whether to drop Part divider pages (Dixon 210, 297; Géron 306)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
 - [x] Write the settings file with the facts for each book (`config/books.toml`)

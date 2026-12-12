@@ -1,10 +1,10 @@
 from ml_assistant_rag.config import load_books
 from ml_assistant_rag.pdf_reader import read_pages
 
-BOOK = "chollet"
-INDEXES = [24, 296]
-FIRST = 5
-LAST = 3
+BOOK = "dixon"
+INDEXES = [25, 26, 27, 82, 131, 132]
+FIRST = 4
+LAST = 5
 
 for b in load_books():
     if b["file"].startswith(BOOK):
