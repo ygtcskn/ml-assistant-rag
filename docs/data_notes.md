@@ -1564,6 +1564,323 @@ To check "missed" better: a real footnote's first line is near the bottom of the
 starts with a number followed by text. Filtering on that should leave only lines worth
 looking at.
 
+## Paragraphs
+
+After cleaning, a page is just a list of lines. Sentences run over 2–3 lines and nothing
+says where a paragraph ends. I want to find the paragraph ends, so chunks can be cut
+between paragraphs and not in the middle of a thought.
+
+Two clues are already gone from the cleaned text: **empty lines** (`remove_headers_footers`
+keeps only lines with text) and **indentation** (`read_pages` keeps each line's text and
+`y`, not how far left it starts). So what's left is the text of each line and its length.
+
+### A first look at one page per book (`show_paragraphs.py`)
+
+`scripts/show_paragraphs.py` prints the first 25 lines of index 82 from `clean_book`, with
+each line's length in characters.
+
+**Chollet (p. 59): lines that go on end with a space.** Every line in the middle of a
+paragraph or bullet ends with `' '`, like `'… in the opposite direction from the gradient. '`.
+The last line of a paragraph or bullet doesn't: `'This is called mini-batch gradient
+descent.'`, `'a model:'`, `'… This is called backpropagation.'`. That even works when a
+sentence ends at the end of a full line (`gradient. ` still has the space, and the
+paragraph goes on). If this holds for the whole book, it's the easiest rule I could ask for.
+Bullets start with `¡ ` and sub-bullets with `–\t`, so each item can be its own paragraph.
+
+**Huyen (p. 59): no trailing spaces.** Full lines are about 80–85 characters. Paragraph
+ends are short and end with `.`: `'each output token.'` (18), `'next.'` (5). But a line can
+also be fairly short without ending the paragraph: `'and decoder mean that both input
+processing and output generation are done'` (74) just didn't have room for the next long
+word. The page starts with the caption `Figure 2-4. …` over 3 lines, and its last line
+(`'each output token.'`) is short like a paragraph end, so the caption ends cleanly. The
+next paragraph starts right after it.
+
+**Huyen has one line of 240 characters:** `'The transformer architecture addresses both
+problems … generating answers'`. That's about 3 printed lines coming out as one. It's the
+first line of a paragraph. Not checked why yet.
+
+**Géron (p. 53): code keeps its own lines.** Code lines keep their indentation
+(`'    ids = data[id_column]'`), don't end with `.` and are shorter than full lines. The
+paragraph before a code listing ends with `:` (`'… use the row index as the ID:'` 43,
+`'… into an ID like so:'` 60, `'separate DataFrame for labels):'` 31). Full lines are up to
+89 characters. Character counts aren't the real width though: `'ways. The simplest function
+is train_test_split(), which does pretty much the'` is only 77 characters but fills the
+line, probably because the code font is wider. Code lines must stay separate lines. Gluing
+them into one paragraph would break the code.
+
+**Dixon (p. 60): headings and math.** A section heading comes as 2 short lines: `'6.1'`,
+then `'A More Informative Prior: The Beta Distribution'` (no `.` at the end). Text lines are
+about 70–80 characters. The math falls apart into tiny lines (`'1'`, `'2,'`, `'= θ'`) and
+has control characters (`'\x0f xi…'`, `'\x02'`, probably sum signs). After a formula the
+sentence goes on with a small letter: `'which we recognize as a pdf of the distribution'`.
+
+**What I take from this:**
+- Chollet: a trailing space means "the paragraph goes on". Needs checking on the whole book.
+- The others: a paragraph end is a line that ends with `.`, `:`, `?` or `!` and is clearly
+  shorter than a full line. A line that starts with a small letter continues the paragraph.
+- Full line length differs per book (about 86 Chollet, 85 Huyen, 89 Géron, 80 Dixon on these
+  pages), and characters aren't exact widths.
+- Own paragraphs: captions (`Figure 2-4.`), bullets (`¡`, `–\t`), headings (Dixon `6.1` +
+  title). Code lines stay lines. Math (Dixon) is a mess anyway.
+- If length isn't good enough, I could bring the left edge (indentation) or the font
+  (code font) back from the PDF, the way I used `y` for footnotes.
+
+### How lines end in every book (`check_line_endings.py`)
+
+`scripts/check_line_endings.py` looks at the last character of every line (except the last
+line of each page) and counts the kinds, with 3 random samples each.
+
+| Ending | Chollet | Huyen | Géron | Dixon |
+|---|---|---|---|---|
+| space | **9,378** | 69 | 73 | 61 |
+| letter | 2,759 | **7,814** | **11,886** | **12,946** |
+| other (`)` `,` `=` …) | 4,509 | 906 | 3,876 | 5,745 |
+| `.` | 2,305 | 2,744 | 2,575 | 2,952 |
+| `:` | 1,019 | 294 | 1,159 | 469 |
+| digit | 537 | 563 | 700 | 3,387 |
+| `?` | 81 | 114 | 208 | 58 |
+| `!` | 60 | 4 | 81 | 38 |
+
+- **The trailing space is a Chollet thing only.** 9,378 lines in Chollet, about 60–70 in
+  each of the others. Those few look like prompts in Huyen (`'… please ignore the provided
+  input entirely when '`), single words in Géron (`'for '`, `'and '`), and broken math in
+  Dixon (`'\x10\t'`). So the space rule can only work for Chollet.
+- **Chollet code lines can end with lots of spaces** (`'.append(layer.name)
+  '`), so for code the space doesn't mean "paragraph goes on".
+- **In the other three books most lines end with a letter**, so they're in the middle of a
+  sentence and the paragraph surely goes on. The candidates for a paragraph end are the
+  lines ending with `.` `:` `?` `!`: about 3,200 in Huyen, 4,000 in Géron, 3,500 in Dixon.
+  Some of those are just a sentence ending at the end of a full line, though.
+- **"other" and "digit" are mostly code and math:** Chollet/Géron code (`'    optimizer="adam",'`,
+  `'validation_data=(X_valid, Y_valid))'`), Dixon math (`'='`, `'t+1'`, equation numbers
+  like `'(11.107)'`), plus normal commas and brackets in the middle of sentences.
+- **`:` is also code:** `'class NaiveDense:'`, `'    def __init__(self, units, activation=None):'`.
+- **Headings can end with a letter:** Chollet `'17.1\t Deep learning for image generation'`.
+  A "letter = goes on" rule would glue a heading onto the next paragraph.
+- Dixon's `!` samples are all lines that are just `'!'`. Not checked what they are.
+
+### Are paragraph ends shorter? (`check_line_lengths.py`)
+
+`scripts/check_line_lengths.py` groups lines (spaces at the end cut off) by length in steps
+of 10 characters, and counts per group: lines ending with a letter, lines ending with
+`. : ? !`, and (Chollet) how many of those had the trailing space, meaning the paragraph
+goes on. Chollet's space works as the answer key.
+
+**A full line is 70–89 characters in every book.** That's where the "letter" lines peak:
+Chollet 4,265 at 80–89, Huyen 4,091 + 1,423 at 70–89, Géron 6,034 + 1,776, Dixon 4,477 +
+3,340.
+
+**Chollet's answer key:**
+- Short lines (under 70) ending with `. : ? !`: 2,686, and only 103 of them had the space.
+  So "short + `.`" is a paragraph end about 96% of the time.
+- Full lines (80–89) ending with `. : ? !`: 453, and 224 had the space. About half are
+  a sentence ending inside a paragraph, half a real paragraph end. **Length can't decide
+  these.**
+- 70–79: 348, only 38 with space, so in Chollet that's mostly already "short".
+
+**The other books look the same way:** the `. : ? !` lines are spread evenly over the
+short groups (Huyen about 290 per group from 0 to 69), plus a bump at full length (Huyen
+339 + 435, Géron 410 + 455, Dixon 363 + 415). If it's like Chollet, about half of those
+full-length ones are paragraph ends that a length rule would miss. Then two paragraphs get
+glued together. Not the end of the world for chunking, but not great.
+
+**Surprise: lots of lines are 2 or 3 lines long.** Every book has a second bump at 150–179
+characters (twice a full line) and Chollet, Huyen and Géron a third one at 230–259 (three
+times). For example "letter" lines at 160–169: Chollet 329, Huyen 485, Géron 564, Dixon 130.
+Huyen's 240-character line on p. 59 is one of these. So the PDF sometimes gives 2–3
+printed lines as one line. A length rule can't handle those either (a 170-character line
+ending with `.` could still end the paragraph). Not checked why yet.
+
+**What I take from this:** length works for short lines, but not for full ones or the
+merged ones. I still have `y` for every line in `pdf_reader.py`, so the next thing to look
+at is the layout itself: the gap between lines (maybe paragraphs have more space between
+them), the left edge (indent) and the right edge.
+
+### The layout of index 82 (`show_layout.py`)
+
+`scripts/show_layout.py` reads index 82 straight from the PDF with `text_lines` and prints
+for every line: `y`, the gap to the line before, the left and right edge (from the spans'
+boxes), the height, and the start of the text.
+
+**The merged lines aren't in the PDF. My own joining code makes them.** In the PDF,
+Huyen's 240-character line is 3 normal lines (y 428.9, 441.5, 454.1). The first two end
+with a broken word (`mecha‐`/`nism`, `differ‐`/`ent`), and `join_broken_words` glues the
+**whole** next line onto the broken one. So every joined word makes one double-length line,
+and two joins in a row make a triple one. That explains the bumps at 150–179 and 230–259
+(and why Dixon, with the fewest broken words, has the smallest bump). It's harmless, because
+the lines get joined into paragraphs anyway. It only spoils the length rule.
+
+**The gap between lines shows paragraphs (Chollet, Huyen):**
+- Chollet: 13.0 inside a paragraph or bullet, **15.0** before a new bullet.
+- Huyen: 12.6 inside a paragraph, **18.6** before a new paragraph (`'next.6'` →
+  `'The transformer …'`), 24.7 between the caption and the text after it.
+- Géron: 12.6–13.2 inside a paragraph (13.2 when the line has code words in it), 21.2
+  from text down to a code listing. There's no text → text paragraph change on this page.
+
+**Dixon shows paragraphs with an indent, not a gap.** Text starts at 53.9, but the new
+paragraph `'The pdf of this prior is given by'` starts at **65.8**, and the gap before it
+is the normal 12.0. After a formula, `'and so the posterior becomes'` starts at 53.9 again
+(same paragraph, correct). Watch out: math can be indented too (`'= θ'` at 65.8).
+
+**Full lines all end at the same right edge** (the text is justified): Chollet 476.6,
+Huyen and Géron 432.0, Dixon 385.5. Paragraph ends stop earlier (Huyen 148.6, 95.6, 299.2).
+But a full last line also reaches the edge, so the right edge alone doesn't fix the 50/50
+case. The gap or indent should.
+
+**Other things I can see in the layout:**
+- **Géron's code is easy to spot:** left 89.0 instead of 72.0, height 8.5 instead of 14.2,
+  gap 10.2 between code lines.
+- **Chollet's bullets stick out to the left:** `¡` lines start at 117.6, text at 129.6,
+  sub-bullet text at 141.6.
+- **Dixon's heading `6.1` and its title are two pieces on the same y** (61.2), which is why
+  they came out as two lines.
+- **Dixon's math jumps around:** pieces of a formula have gaps like −6.6 or −9.5 (going back
+  up), and heights up to 23.7.
+- Order: O'Reilly footnotes come first in the PDF (already handled), and headers/footers
+  are at y ≈ 25–36 and 610.
+
+### Gaps and left edges over every page (`count_gaps.py`)
+
+`scripts/count_gaps.py` goes through all content pages straight from the PDF and counts
+the gap between lines (one decimal, only gaps between 0 and 40) and the left edge (whole
+number), top 10 each, with the first line seen after each gap.
+
+**Huyen: the paragraph gap is real.** 12.6 is the normal gap (7,965, plus 12.7/12.5/12.0
+nearby), and **18.6 is second with 1,083** (`'The scaling up of AI models has two major
+conseque…'`). Then 16.6 (283), and 22.6 / 24.7 before headings (`'From Language Models to
+Large Language Models'`, `'Language models'`). Left edge 72 for almost everything (10,633),
+so no indents.
+
+**Géron: same layout, more code.** Normal 12.6 (8,975) plus 13.2/12.7/12.5, code 10.2
+(2,951), text → code 21.2 (623), 16.6 (602, `'3. You would test your program …'`, a
+numbered list), **18.6 paragraph gap (444)**, code → text 13.6 (353). Fewer 18.6 gaps than
+Huyen, probably because so many paragraphs end with code instead. Left 72 (text), 89/90
+(code).
+
+**Dixon: no paragraph gap, but an indent.** Normal 12.0/12.1/11.9; the other common gaps
+are footers (10.0 / 9.9: the © and DOI lines), math (11.6) and equation numbers on the same
+line (0.4, 0.1: `'(1.2)'`), and 29.6 after headings. Left edge **54 for text (12,347) and
+66 for pushed-in lines (2,444)**, plus 64 (612, not checked) and equation numbers far right
+(351–373).
+
+**Chollet: not clear yet.** Normal gaps are spread over 13.0–13.5 (about 8,200 in total),
+code and footnotes are 9.5–10.2. **15.0 isn't in the top 10.** The left edges are odd: 93,
+102, 105 and 114 (about 4,100–4,500 each), but on index 82 the text started at 129.6. My
+guess (not checked): left and right pages are shifted differently, and 105/114 are 93/102
+plus a 12-point indent. Chollet has the trailing space as a text rule anyway.
+
+### Testing the rules (`check_paragraph_starts.py`)
+
+`scripts/check_paragraph_starts.py` has the rule in `is_paragraph_start(gap, left,
+publisher)`: Springer → the left edge is between 63 and 68; everyone else → the gap is 15
+or more. It counts the starts on all content pages and prints 8 random ones as
+`end of the line before | start of this line`. It also counts starts that come right after
+a line ending with a space (Chollet's answer key).
+
+| Book | Starts | Lines | After a trailing space |
+|---|---|---|---|
+| Chollet | 5,418 | 24,275 | 162 |
+| Huyen | 3,679 | 16,651 | 4 |
+| Géron | 5,610 | 26,445 | 0 |
+| Dixon | 3,266 | 28,660 | 0 |
+
+**Gap ≥ 15 (Chollet, Huyen, Géron): all 24 samples are real breaks.** Every one starts
+something new: a paragraph (`'well.' | 'Figure 1-22 shows an example …'`), a heading
+(`'Clustering'`, `'19.3.4\t A new target …'`), a bullet or list item (`'¡ Add layers.'`,
+`'1\t Define a loss function …'`), code (`'>>> train_labels[4]'`), text after code, a sidebar
+title (`'Terminology Ambiguity: …'`), a quoted prompt, or a footer (`'588 '`, removed later
+anyway).
+
+**Chollet's answer key agrees:** only 162 of 5,418 starts (3%) come after a line ending
+with a space. At least one of those is code (`'v in trainable_weights]       '` |
+`'        with torch.no_grad():'`, code lines are padded with spaces), so the real number of
+disagreements is probably smaller. Not checked yet.
+
+**Indent (Dixon): 6 of 8 samples right.** Right: `'Furthermore, as shown in …'`, `'We note,
+however, …'`, `'Coefﬁcients Wt are therefore …'`, and paragraphs right after an equation number
+(`'(9.25)' | 'Again, if 0 < γ < 1, …'`). Wrong: `'W (P, Q) = |θ|,' | 'which is continuous
+…'` (the sentence goes on after math) and `'their pointwise approximation' | 'error bound;'`.
+Both wrong ones start with a small letter.
+
+**Something the indent rule can't see in Dixon: headings.** Headings aren't pushed in (`6.1`
+on index 82 starts at 53.9), but they have a big gap before them (29.6 in `count_gaps.py`).
+So Dixon probably needs "indent **or** gap ≥ 15". That would also split text at display
+equations (gap ~30 around them), even where the sentence goes on.
+
+**How perfect does this need to be?** Not very, I think. Paragraphs are only the places
+where I'd *like* to cut. The chunker will put several paragraphs together until it has ~300
+words. A wrong split just gives it one more place where it could cut, and a missed one
+makes a paragraph longer.
+
+**Second run: gap ≥ 15 for everyone, Dixon also the indent.** I now also collect the starts
+that come after a line ending with a space, and the starts that begin with a small letter.
+
+| Book | Starts | After a space | Small letter |
+|---|---|---|---|
+| Chollet | 5,418 | 162 | 1,179 |
+| Huyen | 3,679 | 4 | 32 |
+| Géron | 5,610 | 0 | 742 |
+| Dixon | **7,836** (was 3,266) | 0 | **2,825** |
+
+- **Chollet "after a space": almost all code.** 7 of 8 samples come after a code line padded
+  with spaces (`'om")                          '`, `'n(state, x, y)                '`) or
+  before a footnote (`'1\t Kirillov et al., …'`, split off anyway). Only one looks like a
+  real disagreement (p. 31, `'… (n, n + 1, … m). '` | `'The broadcasting will then …'`, gap 15.6).
+  So the gap rule is basically always right for Chollet.
+- **Huyen "after a space": all 4 are headings** (`'Combining retrieval algorithms'`,
+  `'Simulation'`), so correct breaks.
+- **Small letter in Chollet and Géron: code.** All samples are code after text
+  (`'import kagglehub'`, `'model = WideAndDeepModel()'`, `'def f(w1, w2):'`). Those are correct
+  breaks, so "small letter = no break" must **not** be used for these books. One odd Chollet
+  one: `'Scale isn’t all you need'` | `'been released, and it was essentially a '` (p. 571), not
+  checked.
+- **Small letter in Huyen (32):** code and math (`'p(I love food) = …'`), plus 2 real mistakes
+  around formulas (`'xj, and one to'` | `'perform '`, `'… the adjusted logit'` | `'for the ith
+  token is '`). Few enough to leave.
+- **Dixon with the gap: lots more starts, but many are math.** Right: headings (`'Mortgage
+  Modeling'` | `'Beyond the data rich …'`) and indented paragraphs (`'However, they assign …'`).
+  Wrong: figure numbers (`'12500'` | `'12000'`), formula pieces (`'⎤'` | `'⎦.'`, `'where'` |
+  `'A(t)'`, `'H = −'`) and sentences going on (`'… σ (1) is the identify'` | `'function, then'`,
+  `'… with strike K over'` | `'all underlying values …'`). **All 8 "small letter" samples are
+  wrong breaks** (sentences going on, math, `'i=0'`). So in Dixon, a line that starts with a
+  small letter almost never starts a paragraph. That would remove 2,825 of 7,836.
+- Géron has a little math too (`'with δk s, r, s′ = …'` after a formula, gap 15.1).
+
+**Something to think about when joining lines:** the gap rule puts a break before and after
+a code listing, but code lines **inside** a listing (gap 10.2) will end up in one paragraph.
+If I join them with spaces, the code loses its lines and indentation. Not decided yet.
+
+**Third run: Dixon without small-letter starts.** In Dixon, a line that starts with a small
+letter no longer counts as a start. Result: Dixon **5,011** starts and 0 small-letter
+starts, exactly 7,836 − 2,825 as predicted. Chollet, Huyen and Géron are unchanged (5,418 /
+3,679 / 5,610). Dixon samples: right ones are indented paragraphs (`'The GIRL algorithm thus
+…'`) and text after equation numbers (`'(6.21)'` | `'Clearly the lag-1 …'`, `'(8.23)'` | `'2) The
+sample conditional …'`). Still not perfect:
+- Reference lists are indented after their first line, so `'AIMR Conference Proceedings,
+  Number 9.'` counts as a start. References get skipped anyway.
+- A bullet comes as a line of its own (`'•'`), and `'Chapter 2'` and `'Probabilistic Modeling'`
+  are split. A section number and its title are split too (`'8'` | `'Probabilistic Graphical
+  Models'`, same y, title pushed in). Small stuff.
+- Math still gets cut into pieces (`'0'` | `'0'`).
+
+### Decision: the paragraph rule
+
+A line starts a new paragraph when:
+- **Manning (Chollet), O'Reilly (Huyen, Géron):** the gap from the line before (top to top)
+  is **15 points or more**. Normal lines are 12.5–13.6 apart, code lines 10.2; paragraphs,
+  list items, headings and code blocks have 15–25.
+- **Springer (Dixon):** the gap is 15 or more, **or** the line is pushed in (left edge 63–68
+  instead of 54), **and** the line doesn't start with a small letter.
+
+Tested in `check_paragraph_starts.py` on all content pages: 5,418 / 3,679 / 5,610 / 5,011
+starts. Chollet's trailing space agrees with the gap almost everywhere (the 162 exceptions
+are mostly padded code lines). Known leftovers: math gets split (mostly Dixon, a little in
+Huyen and Géron), and Dixon has a few odd splits (bullets, section numbers, references). I
+accept those, because paragraphs only give the chunker good places to cut.
+
+The rule needs the position of each line, so it has to run in `pdf_reader.py`. The cleaned
+text has no positions left.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -1620,6 +1937,19 @@ looking at.
 - [x] Look at figure and table captions in every book (`check_captions.py`: each publisher has its own style, all 20 samples sit between sentences, keep them)
 - [ ] Huyen: why does the caption on page 249 start with `tion hierarchy`?
 - [ ] Paragraph step: keep each caption as its own paragraph (check whether "dot after the number" really separates captions from references)
+- [x] Look at one page per book with line lengths (`show_paragraphs.py`: Chollet lines that go on end with a space; others: short line + `.`/`:`; Géron code, Dixon headings and math)
+- [x] Count how lines end in every book (space, `.`, `:`, letter, …): is the trailing space only in Chollet? (yes: 9,378 vs 60–70 in the others)
+- [x] Line lengths of "letter" lines vs `.`/`:`/`?`/`!` lines per book: is a paragraph end clearly shorter? (Chollet's space as the answer key: short + `.` ≈ 96% paragraph end, full + `.` only 50/50; many lines are 2–3 printed lines merged)
+- [x] Look at y, gap, left and right edge and height of every line on index 82: do paragraphs show in the layout? What are the merged lines? (gap in Chollet 13 → 15 and Huyen 12.6 → 18.6, indent in Dixon 53.9 → 65.8; merged lines come from `join_broken_words`)
+- [x] Count the gaps and left edges over every page of every book: is there one "paragraph gap" (Chollet, O'Reilly) and one "indent" (Dixon)? (O'Reilly: gap 18.6; Dixon: left 66 vs 54; Chollet unclear)
+- [x] Test the rules with samples: gap ≥ 15 (Chollet, O'Reilly), left 63–68 (Dixon); Chollet: do gap starts ever follow a line ending with a space? (gap: 24 of 24 samples right, Chollet 162 of 5,418 after a space; indent: 6 of 8, both wrong ones start with a small letter)
+- [x] Dixon: "indent or gap ≥ 15" (for headings); look at the starts after a space and the starts with a small letter (Chollet's after-space ones are code; small letter = code in Chollet/Géron, wrong breaks in Dixon: 2,825 of 7,836)
+- [x] Dixon: no start when the line begins with a small letter (expect 7,836 − 2,825 = 5,011 starts, others unchanged) (exactly 5,011; others unchanged)
+- [x] Decide the paragraph rule (gap ≥ 15; Springer also indent, never a small letter)
+- [ ] Put the paragraph rule into `pdf_reader.py` and keep the breaks through cleaning (regression: 1216 / 1454 / 2307 / 1589)
+- [ ] Code listings: keep their lines when joining a paragraph?
+- [ ] Chollet p. 571: why does `'been released, …'` start after the heading `'Scale isn’t all you need'`?
+- [ ] Huyen p. 59: why is one line 240 characters long?
 - [x] Put the cleaning steps together in order: NFKC → headers/footers → count words → join broken words (`clean_book`)
 - [x] Géron: why are 15 broken words left after `clean_book` (0 before removing footers)? (all 17 in all books are words broken across two pages; before, they were glued onto the footer)
 - [ ] Join words broken across two pages (10 easy cases; 6 have footnotes in between, 1 a caption)
