@@ -87,9 +87,9 @@ def find_marks(lines, top, bottom):
             marks.append(strong[0][2])
     return marks
 
-def join_lines(lines, publisher, marks=()):
-    """Glue the page's main lines into text, with an empty line before every new paragraph."""
-    result = []
+def join_lines(lines, publisher, code_font, marks=()):
+    """Glue the page's main lines into paragraphs, split by an empty line. Code paragraphs get ``` fences."""
+    paragraphs = []  # (is_code, [lines of this paragraph])
     previous_y = None
     before = ""  # the line before, as the PDF gives it (space at the end included)
     for y, spans in lines:
@@ -97,20 +97,29 @@ def join_lines(lines, publisher, marks=()):
         text = raw.rstrip()
         if not text:
             continue
+        code = is_code_line(spans, code_font)
         left = spans[0]["bbox"][0]
-        if previous_y is not None and is_paragraph_start(y - previous_y, left, text, before, publisher):
-            result.append("")
-        result.append(text)
+        if (previous_y is None
+                or code != paragraphs[-1][0]
+                or is_paragraph_start(y - previous_y, left, text, before, publisher)):
+            paragraphs.append((code, []))
+        paragraphs[-1][1].append(text)
         previous_y = y
         before = raw
-    return "\n".join(result)
 
-def split_page(page, footnote_line, publisher):
+    blocks = []
+    for code, block in paragraphs:
+        if code:
+            block = ["```"] + block + ["```"]
+        blocks.append("\n".join(block))
+    return "\n\n".join(blocks)
+
+def split_page(page, footnote_line, publisher, code_font):
     """The page's text (paragraphs split by an empty line), its footnotes, and how many footnote marks were left out."""
     lines = text_lines(page)
     area = footnote_area(page, footnote_line)
     if area is None:
-        return join_lines(lines, publisher), "", 0
+        return join_lines(lines, publisher, code_font), "", 0
     top, bottom = area
     copyright = [y for y, spans in lines
                  if top < y < bottom and line_text(spans).strip().startswith("\u00a9")]
@@ -127,7 +136,7 @@ def split_page(page, footnote_line, publisher):
         else:
             rest.append((y, spans))
     notes.sort(key=lambda line: line[0])
-    return join_lines(rest, publisher, marks), "\n".join(text for y, text in notes), len(marks)
+    return join_lines(rest, publisher, code_font, marks), "\n".join(text for y, text in notes), len(marks)
 
 
 
@@ -137,7 +146,7 @@ def read_pages(book):
     pages = []
     for index in range(book["start_index"], book["end_index"] + 1):
         page = doc[index]
-        text, footnotes, marks = split_page(page, book["footnote_line"], book["publisher"])
+        text, footnotes, marks = split_page(page, book["footnote_line"], book["publisher"], book["code_font"])
         pages.append({"index": index, "label": page.get_label(), "text": text,
                       "footnotes": footnotes, "marks": marks})
     doc.close()
@@ -151,6 +160,13 @@ def is_paragraph_start(gap, left, text, before, publisher):
     if publisher == "manning":
         return gap >= PARAGRAPH_GAP or before.endswith((".", "?", "!"))
     return gap >= PARAGRAPH_GAP
+
+def is_code_line(spans, code_font):
+    """Is every piece of text on this line in the book's code font (any style)? (rule tested in check_code_lines.py)"""
+    if not code_font:
+        return False  # this book has no code (and every font name "starts with" "")
+    fonts = {span["font"] for span in spans if span["text"].strip()}
+    return bool(fonts) and all(font.startswith(code_font) for font in fonts)
 
 
 if __name__ == "__main__":

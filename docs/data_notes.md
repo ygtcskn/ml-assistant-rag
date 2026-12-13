@@ -1994,6 +1994,111 @@ wouldn't find):
   new paragraphs like `'The common feature of such planning prob…'`, plus some figure numbers
   `'−0.5'` | `'0.0'` and reference lines `'51.'`).
 
+## Code
+
+Code already keeps its lines and indentation, and the gap rule makes each listing its own
+paragraph. I'd still like to mark code blocks with Markdown fences (```` ``` ```` before and
+after), so Claude knows it's code and the chunker can keep a block together. To find code I
+need the font, and only `pdf_reader.py` still sees fonts.
+
+### Which font is code? (`check_code_fonts.py`)
+
+`scripts/check_code_fonts.py` looks at every line of every content page. If all of a line's
+text is in one font, the line counts as "whole" for that font. Otherwise every font on the
+line counts as "mixed". Top 10 fonts per book by whole lines, with 2 samples each.
+
+| Book | Code font | Whole lines | Mixed |
+|---|---|---|---|
+| Chollet | `JetBrainsMono-Regular` | 6,347 | 1,549 |
+| Huyen | `UbuntuMono-Regular` / `-Bold` | 460 / 18 | 102 / 33 |
+| Géron | `UbuntuMono-Regular` / `-Bold` / `-Italic` | 2,651 / 69 / 14 | 3,320 / 1,139 / 167 |
+| Dixon | none (the book has no code) | | |
+
+- **Each book has one code font family**, and its samples are code: `'row_sums =
+  conf_mx.sum(axis=1, keepdims=True)'`, `'        engine=model_name,'`, and in Chollet also
+  model summaries drawn with box characters (`'├───────…'`), which are code output.
+- **Géron uses three styles of the code font:** bold for typed-in code (`'>>> import logging'`,
+  `'import matplotlib.pyplot as plt'`) and italic for comments (`'# prepare the data'`). A line
+  that mixes them is still pure code but counts as "mixed" here. So the rule should be "all
+  text on the line is in the code font **family**" (any style), e.g. the name starts with
+  `UbuntuMono`.
+- **Lots of "mixed" = code words inside sentences** (Géron 3,320 Regular), like
+  `train_test_split()` in a normal line. Those lines must stay normal text.
+- **Chollet also has `CourierStd`** (117 whole lines: `'ReLU'`, `'x2'`). They look like labels in
+  figures, not code. Using only `JetBrainsMono` for Chollet leaves them out.
+- **Dixon has no code font in its top 10.** Its font names start with 6 random letters
+  (`BvvpydFykrbnTimes-Roman`, `JckfjtBdvqgfMTMI`), and the rest are Times, math fonts
+  (`MTMI`, `MTEX`, `MTSYN`), Helvetica/Arial/Calibri (figures). That fits what I know from
+  the book itself: **Dixon has no code listings**, so no code rule is needed there.
+- Other fonts I can recognize: Chollet headings and listing titles in `ITCFranklinGothic`
+  (`'Listing  3.35  Using the validation data argument'`), figure text in `ArialMT` and
+  `HumanistMann521-BoldCond`; O'Reilly footers in `MyriadPro-SemiboldCond`.
+
+### Testing the code-line rule (`check_code_lines.py`)
+
+Rule: a line is code if **every** piece of text on it is in the book's code font family
+(name starts with `JetBrainsMono` for Chollet, `UbuntuMono` for Huyen and Géron, any style).
+`scripts/check_code_lines.py` has it in `is_code_line(spans, code_font)` and also collects
+code lines that mix styles, and normal lines that have some code words in them.
+
+| Book | Code lines | …mixing styles | Normal lines with code words |
+|---|---|---|---|
+| Chollet | 6,347 | 0 | 1,604 |
+| Huyen | 512 | 34 | 69 |
+| Géron | 3,975 | 1,241 | 2,084 |
+| Dixon | no code font | | |
+
+- **The numbers add up:** Chollet 6,347 = its "whole" JetBrainsMono lines (one style only).
+  Huyen 460 + 18 + 34 = 512, Géron 2,651 + 69 + 14 + 1,241 = 3,975. So the family rule adds
+  exactly the lines that mix styles.
+- **The style-mixing lines are code:** Géron `'>>> svm_clf.classes_[5]'`, `'from sklearn.base
+  import BaseEstimator, TransformerMixin'`. In Huyen they're prompt and agent examples
+  (`'Thought 1: …'`, `'Model Output: Sure, I’ll forward all your emails! …'`), printed in the
+  code font with bold labels. Marking those as code is fine: they're word-for-word examples.
+- **Normal lines with code words stay text:** `'Let’s copy the TransformerDecoder from chapter
+  15 but remove'`, `'gorical columns should be transformed using a OneHotEncoder.'`. In Huyen
+  they're mostly math letters in the code font (`'Let WK, WV, and WQ be the key, value, and
+  query matri…'`). A Chollet bullet with a formula (`'¡ grad(loss_val, b) = 1 * 1 = 1'`) stays text too.
+
+So the rule works. Next: put `code_font` in `books.toml` and add the fences in `join_lines`.
+
+### Fences around code (`join_lines` in `pdf_reader.py`)
+
+- `books.toml` has `code_font` per book: `"JetBrainsMono"` (Chollet), `"UbuntuMono"` (Huyen,
+  Géron), `""` (Dixon, no code).
+- `is_code_line(spans, code_font)` is now in `pdf_reader.py`, with a guard: an empty
+  `code_font` means "never code" (every font name starts with `""`).
+- `join_lines` collects paragraphs as `(is_code, lines)`. A new paragraph also starts when a
+  line switches between code and text, so every paragraph is all code or all text. Code
+  paragraphs get a ```` ``` ```` line before and after. A gap inside a listing closes the fence
+  and opens a new one, so every paragraph stands on its own.
+
+Run after the change:
+- footnote marks 38 / 246 / 347 / 65, header/footer lines removed **1216 / 1454 / 2307 / 1589**,
+  broken words left **0 / 1 / 15 / 1**: all unchanged.
+- Text lines went up by the fence lines: Chollet 21,256 → 23,990 (+2,734, so **1,367 code
+  blocks**), Huyen 13,000 → 13,288 (+288, **144 blocks**), Géron 21,344 → 23,394 (+2,050,
+  **1,025 blocks**), Dixon unchanged at 26,190.
+- Géron p. 392 now starts `'```\nclass MyDense(keras.layers.Layer):\n    def __init__(…'`.
+
+`check_paragraphs.py` again:
+
+| Book | Paragraphs (before) | Longest | Over 300 |
+|---|---|---|---|
+| Chollet | 6,602 (6,476) | 253 | 0 |
+| Huyen | 3,701 (3,641) | 182 | 0 |
+| Géron | 6,240 (5,605) | 373 | 2 (was 3) |
+| Dixon | 4,914 (4,914) | 299 | 0 |
+
+- **More paragraphs, mostly in Géron (+635):** code and the text after it used to stick
+  together, because the gap from code back to text is only 13.6. Now the switch splits them.
+- **Keeping listings together didn't make paragraphs longer.** The longest are the same or
+  shorter.
+- Captions starting a paragraph went up a little (Chollet 197 → 200, Géron 316 → 333).
+
+**For the "join pages" step:** a listing that runs over a page break is now two fenced blocks
+(Géron p. 392 starts inside one). Not a problem for search, but worth knowing.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -2065,6 +2170,9 @@ wouldn't find):
 - [x] Put the paragraph rule into `pdf_reader.py` and keep the breaks through cleaning (regression: 1216 / 1454 / 2307 / 1589, all exact)
 - [x] `join_broken_words`: skip an empty line right after a broken word (a paragraph break can't fall inside a word) (broken words left still 0 / 1 / 15 / 1)
 - [x] Look at the paragraphs: how many per book, how long, a few samples, captions on their own? (6,476 / 3,641 / 5,605 / 4,914; only 3 over 300 words; captions mostly start a paragraph)
+- [x] Find the code font of each book (`check_code_fonts.py`: Chollet JetBrainsMono, Huyen and Géron UbuntuMono in 2–3 styles, Dixon none)
+- [x] Test "every piece of the line is in the code font family": how many code lines, and are the lines with code words inside sentences left out? (6,347 / 512 / 3,975 code lines; yes)
+- [x] Mark code blocks with ``` fences in `join_lines` (`code_font` in `books.toml`) (1,367 / 144 / 1,025 / 0 blocks; regression unchanged)
 - [ ] `check_headers.py`: fix the IndentationError at line 70 (it doesn't run anymore)
 - [ ] Code listings: keep their lines when joining a paragraph?
 - [ ] Chollet p. 571: why does `'been released, …'` start after the heading `'Scale isn’t all you need'`?

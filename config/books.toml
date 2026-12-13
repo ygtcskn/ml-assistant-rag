@@ -10,6 +10,7 @@ start_index = 24     # chapter 1
 end_index = 631      # last page before the book's index
 chapter_level = 1    # bookmark level that holds the chapters
 footnote_line = 144  # length of the short line drawn above footnotes (points)
+code_font = "JetBrainsMono"  # font family of code listings (any style)
 
 [[books]]
 file = "huyen_ai-engineering_1e.pdf"
@@ -20,6 +21,7 @@ start_index = 24     # chapter 1
 end_index = 519      # last page before the book's index
 chapter_level = 1    # bookmark level that holds the chapters
 footnote_line = 90  # length of the short line drawn above footnotes (points)
+code_font = "UbuntuMono"  # font family of code listings (any style)
 
 [[books]]
 file = "geron_hands-on-machine-learning_2e.pdf"
@@ -30,6 +32,7 @@ start_index = 30     # chapter 1 (28-29 is the Part I divider)
 end_index = 829      # last page before the book's index
 chapter_level = 2    # chapters are under "Part I/II"
 footnote_line = 90  # length of the short line drawn above footnotes (points)
+code_font = "UbuntuMono"  # font family of code listings (any style)
 
 
 [[books]]
@@ -41,3 +44,4 @@ start_index = 25     # chapter 1 (24 is the Part I divider)
 end_index = 558      # last page before the book's Index
 chapter_level = 2    # chapters are under "Part I/II/III"
 footnote_line = 102  # length of the short line drawn above footnotes (points)
+code_font = ""  # no code in this book
