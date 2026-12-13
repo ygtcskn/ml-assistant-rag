@@ -1884,6 +1884,33 @@ accept those, because paragraphs only give the chunker good places to cut.
 The rule needs the position of each line, so it has to run in `pdf_reader.py`. The cleaned
 text has no positions left.
 
+### Paragraph breaks in the pipeline (`join_lines` in `pdf_reader.py`)
+
+I mark a paragraph break with an **empty line** (`"\n\n"`), the usual way in plain text and
+Markdown, and what text splitters for RAG cut at first. Lines **inside** a paragraph stay as
+they are, so code keeps its lines and indentation.
+
+- `pdf_reader.py`: `is_paragraph_start(gap, left, text, before, publisher)` is the decided
+  rule. `join_lines(lines, publisher, marks)` glues the main lines of a page together, cuts
+  the spaces off the end of each line, skips lines that are only spaces, and puts an empty
+  line before every new paragraph. It keeps the line before as the PDF gives it (`before`),
+  because the Manning rule needs to see the space at its end. `split_page` uses it, and
+  `read_pages` passes the publisher.
+- `text_cleaner.py`: `remove_headers_footers` still finds the header and footer among the
+  lines with text only, but keeps the empty lines between the rest. `join_broken_words` skips
+  an empty line right after a broken word, because a paragraph can't start in the middle of a
+  word. (Without that, Claude's test on a copy left 7 more words unjoined, next to formulas and
+  in Dixon's references.)
+
+Run after the change, everything is exactly as before:
+- footnote marks removed 38 / 246 / 347 / 65, footnote lines 72 / 564 / 712 / 152
+- header/footer lines removed **1216 / 1454 / 2307 / 1589**
+- text lines 21,256 / 13,000 / 21,344 / 26,190, footnote lines after cleaning 68 / 507 / 651 / 150
+- broken words left **0 / 1 / 15 / 1**, no page starts or ends with its page number
+
+Chollet p. 375 now starts `'375\nRecurrent neural networks\n\nslowdown, …'`: the `'\t'` line is
+gone and there's a break after the header (removed later by the header rule).
+
 ### Chollet: the gap misses normal paragraphs (`check_chollet_indent.py`)
 
 When Claude tried the rule on a copy of my code (I asked it to), Chollet came out with many
@@ -2002,8 +2029,9 @@ wouldn't find):
 - [x] Chollet: are normal paragraphs pushed in? (`check_chollet_indent.py`: 714 yes, 605 no, and the page's "normal" left edge is unreliable → indent too messy)
 - [x] Chollet: test "gap ≥ 15 or the line before ends with . ? ! and no space" in `check_paragraph_starts.py` (6,514 starts, 1,096 new, 8 of 8 samples right; Huyen unchanged)
 - [x] Check that Géron and Dixon are unchanged with the new rule (5,610 / 5,011: yes)
-- [ ] Put the paragraph rule into `pdf_reader.py` and keep the breaks through cleaning (regression: 1216 / 1454 / 2307 / 1589)
-- [ ] `join_broken_words`: skip an empty line right after a broken word (a paragraph break can't fall inside a word)
+- [x] Put the paragraph rule into `pdf_reader.py` and keep the breaks through cleaning (regression: 1216 / 1454 / 2307 / 1589, all exact)
+- [x] `join_broken_words`: skip an empty line right after a broken word (a paragraph break can't fall inside a word) (broken words left still 0 / 1 / 15 / 1)
+- [ ] Look at the paragraphs: how many per book, how long, a few samples, captions on their own?
 - [ ] `check_headers.py`: fix the IndentationError at line 70 (it doesn't run anymore)
 - [ ] Code listings: keep their lines when joining a paragraph?
 - [ ] Chollet p. 571: why does `'been released, …'` start after the heading `'Scale isn’t all you need'`?

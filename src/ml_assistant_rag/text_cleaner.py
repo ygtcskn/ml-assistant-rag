@@ -45,6 +45,8 @@ def join_broken_words(text, words):
     result = []
     for line in text.split("\n"):
         previous = result[-1].rstrip() if result else ""
+        if is_broken(previous) and not line.strip():
+            continue  # a paragraph break can't fall inside a word
         if is_broken(previous) and line.strip():
             hyphen = previous[-1]
             left = previous[:-1]
@@ -101,17 +103,22 @@ def count_lines(text):
     return len([line for line in text.split("\n") if line.strip()])
 
 def remove_headers_footers(text, label, publisher):
-    """Remove the page's header and footer, using the rule for its publisher."""
-    lines = [line for line in text.split("\n") if line.strip()]
+    """Remove the page's header and footer, using the rule for its publisher. Keeps paragraph breaks."""
+    lines = text.split("\n")
+    positions = [i for i, line in enumerate(lines) if line.strip()]  # where the lines with text are
+    filled_lines = [lines[i] for i in positions]
     if publisher == "oreilly":
-        header, footer = 0, oreilly_footer_size(lines, label)
+        header, footer = 0, oreilly_footer_size(filled_lines, label)
     elif publisher == "manning":
-        header, footer = manning_header_size(lines, label), 0
+        header, footer = manning_header_size(filled_lines, label), 0
     elif publisher == "springer":
-        header, footer = springer_header_size(lines, label), springer_footer_size(lines, label)
+        header, footer = springer_header_size(filled_lines, label), springer_footer_size(filled_lines, label)
     else:
         raise ValueError(f"No header/footer rule for publisher {publisher!r}")
-    return "\n".join(lines[header:len(lines) - footer])
+    kept = positions[header:len(positions) - footer]
+    if not kept:
+        return ""
+    return "\n".join(lines[kept[0]:kept[-1] + 1])
 
 def clean_pages(pages, publisher):
     """Clean pages from read_pages. Returns a list of {index, label, text, footnotes}."""

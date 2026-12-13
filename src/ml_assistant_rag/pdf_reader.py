@@ -5,6 +5,8 @@ import re
 MAX_THICKNESS = 2 # a drawn 'line' is a t most 2 points high
 FOOTNOTE_NUMBER = re.compile(r"\s*(\d{1,2})\D")  # the number at the start of a footnote
 STRONG = (".", ",", ";", ":", "?", "!", "”", "’", '"')  # a mark right after these, is "strong"
+PARAGRAPH_GAP = 15  # more space than between normal lines (12.5-13.6)
+INDENT = (63, 68)   # Springer: the first line is pushed in from 54 to about 66
 
 def text_lines(page):
     """Every line of text on the page, in the PDF's own order, as (y, spans)."""
@@ -85,12 +87,30 @@ def find_marks(lines, top, bottom):
             marks.append(strong[0][2])
     return marks
 
-def split_page(page, footnote_line):
-    """The page's text, its footnotes, and how many footnote marks were left out."""
+def join_lines(lines, publisher, marks=()):
+    """Glue the page's main lines into text, with an empty line before every new paragraph."""
+    result = []
+    previous_y = None
+    before = ""  # the line before, as the PDF gives it (space at the end included)
+    for y, spans in lines:
+        raw = line_text(spans, marks)
+        text = raw.rstrip()
+        if not text:
+            continue
+        left = spans[0]["bbox"][0]
+        if previous_y is not None and is_paragraph_start(y - previous_y, left, text, before, publisher):
+            result.append("")
+        result.append(text)
+        previous_y = y
+        before = raw
+    return "\n".join(result)
+
+def split_page(page, footnote_line, publisher):
+    """The page's text (paragraphs split by an empty line), its footnotes, and how many footnote marks were left out."""
     lines = text_lines(page)
     area = footnote_area(page, footnote_line)
     if area is None:
-        return "\n".join(line_text(spans) for y, spans in lines), "", 0
+        return join_lines(lines, publisher), "", 0
     top, bottom = area
     copyright = [y for y, spans in lines
                  if top < y < bottom and line_text(spans).strip().startswith("\u00a9")]
@@ -105,9 +125,9 @@ def split_page(page, footnote_line):
         if top < y < bottom and text.strip() != label:
             notes.append((y, text))
         else:
-            rest.append(line_text(spans, marks))
+            rest.append((y, spans))
     notes.sort(key=lambda line: line[0])
-    return "\n".join(rest), "\n".join(text for y, text in notes), len(marks)
+    return join_lines(rest, publisher, marks), "\n".join(text for y, text in notes), len(marks)
 
 
 
@@ -117,11 +137,21 @@ def read_pages(book):
     pages = []
     for index in range(book["start_index"], book["end_index"] + 1):
         page = doc[index]
-        text, footnotes, marks = split_page(page, book["footnote_line"])
+        text, footnotes, marks = split_page(page, book["footnote_line"], book["publisher"])
         pages.append({"index": index, "label": page.get_label(), "text": text,
                       "footnotes": footnotes, "marks": marks})
     doc.close()
     return pages
+
+def is_paragraph_start(gap, left, text, before, publisher):
+    """Does this line start a new paragraph? (rule tested in check_paragraph_starts.py)"""
+    if publisher == "springer":
+        pushed_in = INDENT[0] <= left <= INDENT[1]
+        return (gap >= PARAGRAPH_GAP or pushed_in) and not text[:1].islower()
+    if publisher == "manning":
+        return gap >= PARAGRAPH_GAP or before.endswith((".", "?", "!"))
+    return gap >= PARAGRAPH_GAP
+
 
 if __name__ == "__main__":
     for book in load_books():
