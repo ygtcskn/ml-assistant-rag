@@ -1866,20 +1866,73 @@ sample conditional …'`). Still not perfect:
 ### Decision: the paragraph rule
 
 A line starts a new paragraph when:
-- **Manning (Chollet), O'Reilly (Huyen, Géron):** the gap from the line before (top to top)
-  is **15 points or more**. Normal lines are 12.5–13.6 apart, code lines 10.2; paragraphs,
-  list items, headings and code blocks have 15–25.
+- **O'Reilly (Huyen, Géron):** the gap from the line before (top to top) is **15 points or
+  more**. Normal lines are 12.5–13.6 apart, code lines 10.2; paragraphs, list items, headings
+  and code blocks have 15–25.
+- **Manning (Chollet):** the gap is 15 or more, **or** the line before ends with `.`, `?` or
+  `!` with no space after it. (Updated after "Chollet: the gap misses normal paragraphs" below:
+  in Chollet the gap only shows bullets, headings and code.)
 - **Springer (Dixon):** the gap is 15 or more, **or** the line is pushed in (left edge 63–68
   instead of 54), **and** the line doesn't start with a small letter.
 
-Tested in `check_paragraph_starts.py` on all content pages: 5,418 / 3,679 / 5,610 / 5,011
-starts. Chollet's trailing space agrees with the gap almost everywhere (the 162 exceptions
-are mostly padded code lines). Known leftovers: math gets split (mostly Dixon, a little in
+Tested in `check_paragraph_starts.py` on all content pages: **6,514 / 3,679 / 5,610 / 5,011**
+starts (Chollet was 5,418 with the gap alone). Chollet's trailing space agrees with the gap
+almost everywhere (the 162 exceptions are mostly padded code lines). Known leftovers: math gets split (mostly Dixon, a little in
 Huyen and Géron), and Dixon has a few odd splits (bullets, section numbers, references). I
 accept those, because paragraphs only give the chunker good places to cut.
 
 The rule needs the position of each line, so it has to run in `pdf_reader.py`. The cleaned
 text has no positions left.
+
+### Chollet: the gap misses normal paragraphs (`check_chollet_indent.py`)
+
+When Claude tried the rule on a copy of my code (I asked it to), Chollet came out with many
+very long paragraphs (46 over 300 words). The reason: in Chollet, the 15-point gap only comes
+before bullets, headings and code. One normal paragraph after another has the normal gap
+(`'…forward pass.'` | `'Preprocessing is included by default…'`). My earlier test only checked
+that the starts it found were right, not which ones it missed.
+
+So I checked the indent. `scripts/check_chollet_indent.py` takes, per page, the most common
+left edge as "normal", and for every pair of lines with a normal gap (under 15) it measures
+how far the second line is shifted from normal. The line before tells me what should happen
+(Chollet's answer key): no space at the end + `. : ? !` → paragraph ends; space at the end →
+paragraph goes on.
+
+| Line before | Shift of the next line (count) |
+|---|---|
+| ends | **+12: 714**, **0: 605**, +16: 15, −12: 13, −16: 7, −36: 4 |
+| goes on | **0: 5,566**, **−12: 1,561**, +28: 378, +12: 196, +16: 140, −28: 81 |
+
+- **Many new paragraphs are pushed in by 12** (`'… history of life on Earth.'` | `'The progress
+  of AI over the past 70 year…'`), but **605 aren't** (`'… both images and their labels.'` |
+  `'The extracted features are currently of …'`).
+- **"Most common left edge of the page" isn't a reliable "normal".** 1,561 lines in the middle
+  of a paragraph come out at −12 (`'… the relationship '` | `'between a matrix-vector product …'`),
+  probably on pages where code or pushed-in lines are the most common. Not checked. There are
+  also +28 / +16 / −28 groups, not checked either.
+- The −12/−16 after "ends" are bullets (`'¡ Vector regression—…'`), and −36 are footnotes.
+- **So the indent is too messy for Chollet.** The trailing space is much cleaner: a prose line
+  with no space at the end is the last line of its paragraph.
+
+**Idea to test:** Manning: new paragraph if the gap is 15 or more, **or** the line before
+ends with `.`, `?` or `!` (no space after it). I'd leave `:` out, because code lines end with it
+(`'class NaiveDense:'`), and text before code or a list already has the big gap.
+
+**Tested in `check_paragraph_starts.py`** (`is_paragraph_start` now also gets `before`, the
+line before as the PDF gives it; new list "starts with a small gap" = starts the gap alone
+wouldn't find):
+- **Chollet: 6,514 starts** (was 5,418), so **1,096 new ones**, all with a small gap.
+- **All 8 new samples look right:** `'blocks (see figure 9.2).'` | `'Further, most ConvNets …'`,
+  `'called feedforward networks.'` | `'In contrast, as you’re reading …'`, `'… before launch.'` |
+  `'The expectations of nonspecialists …'`, and a bullet whose gap was just under 15 (`'¡ A way to
+  measure …'`, gap 14.8). One has a gap of −511 (`'We’ll display a grid of 30 × 30 '` at left
+  281.7, the reading order jumps back up the page), which is a fair place for a break too.
+- "After a space" is still 162, as it should be.
+- Small-letter starts went from 1,179 to 1,194 (+15). Not checked what those 15 are.
+- Huyen unchanged: 3,679 starts, 0 with a small gap. Géron (5,610) and Dixon (5,011)
+  unchanged too. Géron has 0 small-gap starts; Dixon's 1,544 are its indented starts (mostly
+  new paragraphs like `'The common feature of such planning prob…'`, plus some figure numbers
+  `'−0.5'` | `'0.0'` and reference lines `'51.'`).
 
 ## What I'll do about it
 
@@ -1946,7 +1999,12 @@ text has no positions left.
 - [x] Dixon: "indent or gap ≥ 15" (for headings); look at the starts after a space and the starts with a small letter (Chollet's after-space ones are code; small letter = code in Chollet/Géron, wrong breaks in Dixon: 2,825 of 7,836)
 - [x] Dixon: no start when the line begins with a small letter (expect 7,836 − 2,825 = 5,011 starts, others unchanged) (exactly 5,011; others unchanged)
 - [x] Decide the paragraph rule (gap ≥ 15; Springer also indent, never a small letter)
+- [x] Chollet: are normal paragraphs pushed in? (`check_chollet_indent.py`: 714 yes, 605 no, and the page's "normal" left edge is unreliable → indent too messy)
+- [x] Chollet: test "gap ≥ 15 or the line before ends with . ? ! and no space" in `check_paragraph_starts.py` (6,514 starts, 1,096 new, 8 of 8 samples right; Huyen unchanged)
+- [x] Check that Géron and Dixon are unchanged with the new rule (5,610 / 5,011: yes)
 - [ ] Put the paragraph rule into `pdf_reader.py` and keep the breaks through cleaning (regression: 1216 / 1454 / 2307 / 1589)
+- [ ] `join_broken_words`: skip an empty line right after a broken word (a paragraph break can't fall inside a word)
+- [ ] `check_headers.py`: fix the IndentationError at line 70 (it doesn't run anymore)
 - [ ] Code listings: keep their lines when joining a paragraph?
 - [ ] Chollet p. 571: why does `'been released, …'` start after the heading `'Scale isn’t all you need'`?
 - [ ] Huyen p. 59: why is one line 240 characters long?
