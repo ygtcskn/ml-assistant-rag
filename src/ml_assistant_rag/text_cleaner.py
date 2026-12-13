@@ -113,21 +113,51 @@ def remove_headers_footers(text, label, publisher):
         raise ValueError(f"No header/footer rule for publisher {publisher!r}")
     return "\n".join(lines[header:len(lines) - footer])
 
+def clean_book(book):
+    """Read and clean all content pages of one book. Returns a list of {index, label, text}."""
+    pages = read_pages(book)
+
+    texts = []
+    for page in pages:
+        text = normalize_unicode(page["text"])
+        text = remove_headers_footers(text, page["label"], book["publisher"])
+        texts.append(text)
+
+    words = count_words(texts)
+
+    cleaned = []
+    for page, text in zip(pages, texts):
+        cleaned.append({
+            "index": page["index"],
+            "label": page["label"],
+            "text": join_broken_words(text, words),
+        })
+    return cleaned
+
 
 if __name__ == "__main__":
     for book in load_books():
-        pages = read_pages(book)
-        before = 0
-        after = 0
+        pages = clean_book(book)
+        texts = [page["text"] for page in pages]
+
+        label_left = []
+        for n, page in enumerate(pages):
+            lines = page["text"].split("\n")
+            for i, line in enumerate(lines):
+                if is_broken(line.rstrip()):
+                    where = "LAST line" if i == len(lines) - 1 else f"line {i + 1} of {len(lines)}"
+                    next_page = pages[n + 1]["text"].split("\n")[0] if n + 1 < len(pages) else ""
+                    print(f"    broken on page {page['label']!r} ({where}): {line[-40:]!r}")
+                    print(f"        next page starts: {next_page[:40]!r}")
+
         for page in pages:
-            text = normalize_unicode(page["text"])
-            cleaned = remove_headers_footers(text, page["label"], book["publisher"])
-            before += count_lines(text)
-            after += count_lines(cleaned)
+            lines = page["text"].split("\n")
+            if lines[0].strip() == page["label"] or lines[-1].strip() == page["label"]:
+                label_left.append(page["label"])
 
         middle = pages[len(pages) // 2]
-        cleaned = remove_headers_footers(normalize_unicode(middle["text"]), middle["label"], book["publisher"])
         print(book["file"])
-        print(f"    lines removed: {before - after}")
-        print(f"    page {middle['label']!r} now starts: {cleaned.split(chr(10))[:2]!r}")
-        print(f"    page {middle['label']!r} now ends: {cleaned.split(chr(10))[-2:]!r}")
+        print(f"    {len(pages)} pages, {sum(count_lines(text) for text in texts)} lines")
+        print(f"    lines still ending in a broken word: {len(find_broken_lines(texts))}")
+        print(f"    pages that still start or end with their page number: {label_left}")
+        print(f"    page {middle['label']!r} starts: {middle['text'].split(chr(10))[:3]!r}")

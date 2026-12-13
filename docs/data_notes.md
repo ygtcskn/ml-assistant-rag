@@ -557,6 +557,11 @@ line that contains `|`, the O'Reilly footer marker.
   word is broken across two pages, and in Chollet nothing is left over at page ends either.
   The books seem to avoid it, like good typesetting does. The only exception might be
   Dixon's `continuously-`.
+
+  **Correction (later):** this was wrong. The O'Reilly footer's first line is the page
+  number or the chapter name, not the `|`, so a word glued onto it doesn't contain `|`, and
+  this check couldn't see it. After removing footers, 16 words broken across two pages
+  showed up (Géron 15, Huyen 1). See "Cleaning a whole book" below.
 - Joined lines (Chollet 1,313, Huyen 1,486, Géron 1,932, Dixon 428) are fewer than the
   breaks, because a line with a broken word at both ends becomes one long line.
 
@@ -835,6 +840,47 @@ Something for later: Huyen page 249 now starts with a figure caption, and it loo
 `'Figure 5-16. tion hierarchy proposed by Wallace et al. (2024).'`. Figure captions are a
 separate problem from headers and footers.
 
+### Cleaning a whole book (`clean_book` in `text_cleaner.py`)
+
+`clean_book(book)` puts the steps together in this order: NFKC → remove headers and
+footers (pass 1, every page) → count the book's words → join broken words (pass 2, every
+page). The dictionary has to wait for pass 1, so page numbers and chapter names don't end
+up in it. It returns the same shape as `read_pages`, a list of `{index, label, text}`.
+
+| Book | Pages | Lines | Broken words left | Pages still starting/ending with their label |
+|---|---|---|---|---|
+| Chollet | 608 | 21,324 | 0 | none |
+| Huyen | 496 | 13,507 | 1 | none |
+| Géron | 800 | 21,995 | **15** | none |
+| Dixon | 534 | 26,340 | 1 | none |
+
+No pages lost, and no page number left at the start or end of any page. But Géron went
+from 0 broken words left (in the join check, before removing footers) to 15, and Huyen
+from 0 to 1.
+
+**Why:** I printed every broken line that's left, with its position on the page and the
+start of the next page. **All 17 are the last line of their page**, and the word goes on
+over the next page (`popu‐` / `lar`, `Chap‐` / `ter 10)`, `SavedMo‐` / `del`). Joining
+only works within a page, so these can't be joined. Before, the O'Reilly footer came right
+after that last line, so the broken word got glued onto the footer's first line: a wrong
+join that my `|` check couldn't see. Removing the footers made these breaks visible.
+
+What the next page starts with:
+
+| Next page starts with | Cases | Example |
+|---|---|---|
+| the rest of the word | 10 (Géron 9, Huyen 1) | Géron 6: `'… (see Chap‐'` → `'ter 10), and get it to …'` |
+| a footnote | 6 (all Géron) | Géron 192: `'… When sam‐'` → `'1 Leo Breiman, "Bagging Predictors," …'` |
+| a figure caption | 1 (Dixon) | Dixon 290: `'continuously-'` → `'Fig. 9.1 The causality diagram …'` |
+
+The footnote cases come from O'Reilly putting footnotes **first** in the page text (see the
+O'Reilly section), so the rest of the word sits somewhere after the footnotes. 17 words
+across ~2,400 pages is small, but a fix has to handle footnotes and captions at the top of
+a page, not just glue the first line on.
+
+(The prints showed up under the wrong book name: I put the new loop before
+`print(book["file"])`, so each book's broken lines printed above its own name.)
+
 ## Figure and table captions
 
 Captions aren't noise like headers: `Figure 5-16. Instruction hierarchy …` says what a
@@ -932,7 +978,7 @@ around it. Figure labels and table cells go with "tables, images and math: later
 - [x] Dixon: print both counts for the "both" group, and test the "both halves are words" idea on "neither" (both: hyphenated always wins; halves idea: worse than just keeping)
 - [x] Decide the joining rule (especially for Dixon): one rule for all books, ~11 known mistakes accepted
 - [x] Write the joining function in `text_cleaner.py` (line-end hyphens: ~5,700 → 1)
-- [x] Look at a sample of joined lines, and check nothing got glued onto a footer (looks right, no footers)
+- [x] Look at a sample of joined lines, and check nothing got glued onto a footer (samples looked right; the footer part was wrong, see the correction)
 - [ ] Dixon: how often do control characters like `\r` show up in the text?
 - [x] O'Reilly footers: print the last few lines of a page to see the whole footer, then check the pattern on every page (3-line or 1-line footer; every other page is empty or a divider)
 - [x] Manning (Chollet) headers (first line is the label on all 608 pages, remove 2 lines)
@@ -941,7 +987,9 @@ around it. Figure labels and table cells go with "tables, images and math: later
 - [x] Look at figure and table captions in every book (`check_captions.py`: each publisher has its own style, all 20 samples sit between sentences, keep them)
 - [ ] Huyen: why does the caption on page 249 start with `tion hierarchy`?
 - [ ] Paragraph step: keep each caption as its own paragraph (check whether "dot after the number" really separates captions from references)
-- [ ] Put the cleaning steps together in order: NFKC → headers/footers → count words → join broken words
+- [x] Put the cleaning steps together in order: NFKC → headers/footers → count words → join broken words (`clean_book`)
+- [x] Géron: why are 15 broken words left after `clean_book` (0 before removing footers)? (all 17 in all books are words broken across two pages; before, they were glued onto the footer)
+- [ ] Join words broken across two pages (10 easy cases; 6 have footnotes in between, 1 a caption)
 - [ ] Decide whether to drop Part divider pages (Dixon 210, 297; Géron 306)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
