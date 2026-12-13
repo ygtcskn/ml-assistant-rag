@@ -1911,6 +1911,39 @@ Run after the change, everything is exactly as before:
 Chollet p. 375 now starts `'375\nRecurrent neural networks\n\nslowdown, …'`: the `'\t'` line is
 gone and there's a break after the header (removed later by the header rule).
 
+### Looking at the paragraphs (`check_paragraphs.py`)
+
+`scripts/check_paragraphs.py` splits every cleaned page at the empty lines and counts the
+paragraphs and their words. It also finds lines that look like captions (`Figure 5-16`,
+`Fig. 9.3`, `Table 1.2` at the start of a line) and checks whether they start a paragraph.
+(My first run came from an old copy of the code, which gave one paragraph per page. Run it in
+the terminal with `uv run`.)
+
+| Book | Paragraphs | Words: middle | Longest | Over 300 |
+|---|---|---|---|---|
+| Chollet | 6,476 | 16 | 253 | 0 |
+| Huyen | 3,641 | 37 | 186 | 0 |
+| Géron | 5,605 | 26 | 373 | 3 |
+| Dixon | 4,914 | 25 | 299 | 0 |
+
+- **Paragraphs fit the chunk size.** Only 3 in all four books are over 300 words (Géron).
+  So the chunker can almost always cut between paragraphs, and will put several together.
+  The middle size is small (16 in Chollet) because headings, bullets, code listings and
+  figure bits are paragraphs too.
+- **Captions get their own paragraph:** 197 of 221 (Chollet), 241 of 259 (Huyen), 316 of
+  378 (Géron), 143 of 158 (Dixon) caption-looking lines start a paragraph.
+- **The ones "inside" a paragraph mostly aren't captions.** In Huyen, Géron and Dixon they're
+  sentences that mention a figure and happen to wrap there: `'… as shown in'` | `'Figure 10-7.'`,
+  `'… (see'` | `'Figure 2-5).'`, `'… listed in'` | `'Table 6.3. The readers should …'`. In Chollet
+  they're real captions glued to text from inside the figure (`'1000'` | `'Figure 11.11'`,
+  `'TensorFlow, PyTorch, JAX'` | `'Figure  3.4  Keras and'`). Fine either way.
+- **So I don't need a caption rule.** And the "dot after the number" idea is wrong: a reference
+  can end a sentence (`'Figure 10-7.'`, `'Table 6.3.'`).
+- **The random paragraphs look right:** normal paragraphs (`'Planning, at its core, is a search
+  problem. …'`), a code listing that keeps its lines (`'ds = tf.data.Dataset…'`, `'val_ds = …'`,
+  `'train_ds = …'`), a bullet (`'¡ grad(x2, b) = 1 …'`), an exercise (`'4. Why would you want to
+  add a max pooling layer …'`). Dixon's math is still a mess (`'= n \x0f xi −'`), as expected.
+
 ### Chollet: the gap misses normal paragraphs (`check_chollet_indent.py`)
 
 When Claude tried the rule on a copy of my code (I asked it to), Chollet came out with many
@@ -2016,7 +2049,7 @@ wouldn't find):
 - [x] Write one `remove_headers_footers` in `text_cleaner.py` with a rule per publisher (removed lines match the prediction exactly in all four books)
 - [x] Look at figure and table captions in every book (`check_captions.py`: each publisher has its own style, all 20 samples sit between sentences, keep them)
 - [ ] Huyen: why does the caption on page 249 start with `tion hierarchy`?
-- [ ] Paragraph step: keep each caption as its own paragraph (check whether "dot after the number" really separates captions from references)
+- [x] Paragraph step: keep each caption as its own paragraph (check whether "dot after the number" really separates captions from references) (the gap already does it; the dot idea is wrong)
 - [x] Look at one page per book with line lengths (`show_paragraphs.py`: Chollet lines that go on end with a space; others: short line + `.`/`:`; Géron code, Dixon headings and math)
 - [x] Count how lines end in every book (space, `.`, `:`, letter, …): is the trailing space only in Chollet? (yes: 9,378 vs 60–70 in the others)
 - [x] Line lengths of "letter" lines vs `.`/`:`/`?`/`!` lines per book: is a paragraph end clearly shorter? (Chollet's space as the answer key: short + `.` ≈ 96% paragraph end, full + `.` only 50/50; many lines are 2–3 printed lines merged)
@@ -2031,7 +2064,7 @@ wouldn't find):
 - [x] Check that Géron and Dixon are unchanged with the new rule (5,610 / 5,011: yes)
 - [x] Put the paragraph rule into `pdf_reader.py` and keep the breaks through cleaning (regression: 1216 / 1454 / 2307 / 1589, all exact)
 - [x] `join_broken_words`: skip an empty line right after a broken word (a paragraph break can't fall inside a word) (broken words left still 0 / 1 / 15 / 1)
-- [ ] Look at the paragraphs: how many per book, how long, a few samples, captions on their own?
+- [x] Look at the paragraphs: how many per book, how long, a few samples, captions on their own? (6,476 / 3,641 / 5,605 / 4,914; only 3 over 300 words; captions mostly start a paragraph)
 - [ ] `check_headers.py`: fix the IndentationError at line 70 (it doesn't run anymore)
 - [ ] Code listings: keep their lines when joining a paragraph?
 - [ ] Chollet p. 571: why does `'been released, …'` start after the heading `'Scale isn’t all you need'`?
