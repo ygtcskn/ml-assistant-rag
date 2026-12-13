@@ -931,6 +931,442 @@ Other things the samples show:
 paragraphs, a caption should become its own paragraph and not be glued onto the text
 around it. Figure labels and table cells go with "tables, images and math: later".
 
+## Footnotes
+
+What I knew before: O'Reilly puts footnotes **first** in the page text, and the mark in
+the main text is a number glued to a word (`ning”.9 These kernelized`). Chollet's are
+usually at the **end** of the page with a tab after the number, but not always (index 296).
+I hadn't seen one in Dixon.
+
+`scripts/check_footnotes.py` runs on `clean_book` (headers and footers already gone) and
+finds lines that start with a 1–2 digit number, then spaces or tabs, then something else.
+For each one it notes where on the page it is (top = first 5 lines, bottom = last 5,
+otherwise middle), the separator, and the first character after it.
+
+| Book | Lines found | Most common kind | What the samples are |
+|---|---|---|---|
+| Chollet | 129 | separator `'\t '` (tab + space), in the middle and at the bottom | footnotes **and** code notes |
+| Huyen | 280 | **top**, one space, a capital letter | footnotes (7 of 8 samples) |
+| Géron | 453 | **top**, one space, a capital letter | footnotes, plus math in the middle |
+| Dixon | 179 | all of the top 10 kinds are in the middle, followed by `−`, `+`, `=`, `(` | math only |
+
+- **O'Reilly (Huyen, Géron):** clear pattern. Footnotes sit at the top of the page and
+  start with the number and one space: `'27 A friend quipped: …'`,
+  `'3 César Laurent et al., "Batch Normalized …'`. The numbers go up to the 30s, so they
+  count per chapter, not per page.
+- **Chollet:** the `'\t '` separator is used for two different things. Footnotes at the
+  bottom (`'2\t Danilo Jimenez Rezende, …'`), but also the numbered notes that explain
+  code listings (`'1\t Read the picture files.'`, `'1\t Compute the intersection …'`),
+  which are in the middle or even at the top (page 88). So the tab alone can't tell a
+  footnote from a code note.
+- **Dixon:** nothing that looks like a footnote, only lines of math that start with a
+  number (`'1 + exp'`, `'0 ='`). Either Dixon has no footnotes, or they look different.
+  Not checked further.
+- **Noise everywhere:** figure labels (`'3 × 3 conv'`, `'37 x 37 x 256'`), math
+  (`'2 −σi'`), and normal sentences that start with a number (`'56 GB exceeds …'`).
+- **What footnotes contain:** both kinds, as I expected. Citations (`'18 Matteo Hessel et
+  al., "Rainbow: …'`) and real explanations (`'15 The original AdaBoost algorithm does
+  not use a learning rate hyperparameter.'`, `'9 If you're interested in this topic,
+  check out federated learning.'`). So removing them all would lose useful text.
+
+(I changed the script to count the first character itself instead of "is it a capital
+letter?", which is why the kinds show `'T'`, `'I'`, `'A'` separately.)
+
+Open question for O'Reilly: a footnote can run over several lines, so where does the
+footnote block at the top of a page end and the main text begin?
+
+**What the pages look like on screen** (my screenshots, one page per publisher):
+
+- **Dixon p. 115:** Dixon **does** have footnotes. At the bottom of the page, below a short
+  line: `²There is some redundancy in the construction of the network and around 50 units
+  are needed.` The number is a small raised `2` with **no space** after it, so my pattern
+  (number, then a space or tab) couldn't find it. The mark in the text is a raised `2`
+  after `classifier performance.`
+- **Chollet p. 318:** one footnote at the bottom, below a short line: `¹ Kirillov et al.,
+  "Segment Anything," in Proceedings of …, https://arxiv.org/abs/2304.02643.` The mark is
+  after `Segment Anything Model,`. The code note on this page (`Utility to display a
+  model's prediction`) has an arrow and no number.
+- **Géron p. 193:** **4 footnotes** at the bottom, below a short line. Two are citations
+  (Leo Breiman ×2), two are explanations (`In statistics, resampling with replacement is
+  called bootstrapping.`, `Bias and variance were introduced in Chapter 4.`). Footnote 3
+  runs over 2 lines, and its second line starts lowercase: `no. 1–2 (1999): 85–103.`
+  The page itself starts with `pling is performed with replacement`, which is the rest of
+  `sam‐` from page 192. The marks sit right after words: `bagging¹`, `aggregating²`,
+  `pasting.³`, `variance.⁴`.
+
+So on paper, **all three publishers put footnotes at the bottom**, below a short line, in
+smaller type. Only the extracted text of the O'Reilly books puts them first.
+
+Why the plain text isn't enough to find them:
+- Dixon's number is glued to the first word.
+- Chollet's `N\t ` is also used for code notes.
+- In Géron, a footnote's second line (`no. 1–2 …`) and the real page text after the block
+  (`pling is performed …`) both start lowercase, so "lowercase = main text" doesn't work.
+
+What they have in common is the layout: footnotes are **smaller type** and sit **at the
+bottom of the page**. PyMuPDF can give the font size and position of every line, so that
+might be the better way to find them. Not checked yet.
+
+Also: the marks in the main text will come out as numbers glued to words (`bagging1`,
+`performance.2`, `Model,1`). That's noise for search too.
+
+**Font size and position on Géron 193** (`../scripts/count_font_sizes.py`, reads the page with
+`get_text("dict")` and prints every line's top edge `y` and its biggest font size). The
+page is 662 points high.
+
+| What | Size | y (from the top) |
+|---|---|---|
+| main text (`pling is performed …`) | 10.5 | 52 – 467 |
+| caption (`Figure 7-4. Bagging and pasting …`) | 10.5 | 342 – 354 |
+| **the 4 footnotes, including `no. 1–2 (1999): 85–103.`** | **8.0** | **530 – 579** |
+| footer (`Bagging and Pasting`, `|`, `193`) | 9.0 | 610 |
+
+- **The order is mixed up, the position isn't.** The footnotes print first (the same order
+  as the plain text), but their `y` puts them near the bottom of the page, where they are
+  on paper.
+- **Size alone separates them on this page:** footnotes 8.0, everything else 10.5, footer
+  9.0. Even footnote 3's second line (`no. 1–2 …`, lowercase) is 8.0, so size solves the
+  "where does the block end" problem that plain text couldn't.
+- The figure printed nothing, so its labels are part of the image, not text.
+- The marks show up as normal-sized numbers in the text: `aggregating2)`, `pasting.3`,
+  `variance.4`.
+
+That's one page of one book. Other things in a book might be small too (code, tables,
+sidebars, Chollet's code notes), so the next question is which sizes each book uses, and
+whether the footnote size is used only for footnotes.
+
+**Font sizes in every book** (`scripts/count_font_sizes.py`: all content pages, raw, every
+line counted by its biggest size; "bottom" = share of those lines in the lowest quarter of
+the page; one random example per size). The rows that matter:
+
+| Book | Main text | Code | Probably footnotes | Other |
+|---|---|---|---|---|
+| Huyen | 10.5 MinionPro (11,555) | 8.5 / 8.8 UbuntuMono | **8.0 MinionPro, 564 lines, 98% at the bottom** | 9.0 MyriadPro (footer and more, 56% bottom) |
+| Géron | 10.5 MinionPro (16,154) | 8.5 UbuntuMono (3,937) | **8.0 MinionPro, 892 lines, 82% at the bottom** | 9.0 MyriadPro (footer, 89% bottom) |
+| Chollet | 10.0 NewBaskerville (11,563) | **8.0 JetBrainsMono (7,004)** | not clear | 9.0 HumanistMann BoldCond (code notes: `'y is a NumPy vector.'`) |
+| Dixon | 10.0 (20,488) | – | not clear | 8.5 Times-Bold (3,953), lots of small math and figure sizes (Helvetica, Calibri) |
+
+- **Huyen:** 8.0 looks like footnotes only. Almost all of it is at the bottom, in the
+  same font as the main text, just smaller. My example: `'15 It surprises me how long it
+  takes Apple and Ama…'`.
+- **Géron:** 8.0 is mostly footnotes too, but 18% of those lines are **not** in the lowest
+  quarter. Either a long footnote block starts higher up, or 8.0 is also used for
+  something else. Not checked.
+- **Chollet:** **8.0 is code**, 7,004 lines. So "8.0 = footnote" would delete Chollet's
+  code. His footnotes don't show up as their own row, maybe because they're also 8.0 but
+  in the text font, and my script counted by size only, so they're mixed in with the code.
+- **Dixon:** no clear footnote row. The fonts have odd scrambled names
+  (`JckfjtBdvqgfMTMI`, the end is the real font: MTMI = math italic). Lots of small sizes
+  are math and figure labels.
+
+So **size alone is not enough**. It works for the O'Reilly books, but not for Chollet. The
+font matters too: the same size can be code (mono font) or footnote (text font).
+
+**Counted by size and font together** (same script, key = `(size, font)`, only rows with at
+least 10 lines and at least 50% of them at the bottom, 3 random examples each):
+
+| Book | Size and font | Lines | At the bottom | Examples |
+|---|---|---|---|---|
+| Chollet | **8.5 NewBaskervilleStd-Roman** | 71 | **100%** | `'3\t Alec Radford, Karthik Narasimhan, …'`, `'4\t Image from the COCO 2017 dataset, https://…'` |
+| Huyen | **8.0 MinionPro-Regular** | 560 | 98% | `'2 A 2023 study by a16z showed that …'`, `'13 The actual memory needed is higher. …'` |
+| Huyen | 9.0 MyriadPro-SemiboldCond | 1,683 | 87% | the footer (`'106 '`, `'| '`) |
+| Géron | **8.0 MinionPro-Regular** | 663 | 96% | `'2 Note that Scikit-Learn separates the bias term …'`, `'2 log2 is the binary log; …'` |
+| Géron | 9.0 MyriadPro-SemiboldCond | 2,344 | 98% | the footer (`'Reusing Pretrained Layers '`, `'| '`) |
+| Dixon | 5.9 Helvetica | 29 | 76% | figure labels on page 404 (`'0'`, `'2'`, `'(b)'`) |
+
+- **Chollet's footnotes found:** 8.5 in the main text font (NewBaskerville), every single
+  line at the bottom. That's separate from his code (8.0 JetBrainsMono), so the font is
+  what tells them apart.
+- **O'Reilly:** 8.0 MinionPro is the footnotes. In Géron, size 8.0 alone had 892 lines at
+  82% bottom; with the font it's 663 lines at 96%. So the other ~230 lines of size 8.0 are
+  a different font, not footnotes. Looks like a footnote rule is "8.0 and MinionPro".
+  (The remaining 4% not in the lowest quarter could be long footnote blocks. Not checked.)
+- **The footers** (9.0 MyriadPro) also show up, as expected. They're already removed.
+- **Dixon: still no footnote row.** Only figure labels. Either Dixon has very few footnote
+  lines (fewer than 10 per size/font), or they're split over several font names. Not
+  checked.
+
+Something I noticed on all three screenshots: there's a **short line drawn above the
+footnotes**. That might be another way to find them (everything below it), but I haven't
+looked at drawings yet.
+
+**Drawn lines on the three screenshot pages** (`scripts/show_lines.py`: everything from
+`page.get_drawings()` that's at most 2 points high and at least 20 points long, so flat
+horizontal lines):
+
+| Page | y | From x to x | Length | What it is |
+|---|---|---|---|---|
+| Géron 193 (504 × 662) | 154.3 | 72.0 – 432.5 | 360.5 | top edge of the frame around Figure 7-4 |
+| | 339.8 | 72.0 – 432.5 | 360.5 | bottom edge of the frame (the caption starts at 341.7) |
+| | **524.6** | **72.0 – 162.0** | **90.0** | **the line above the footnotes** (they start at 529.6) |
+| | 607.4 | 72.0 – 432.0 | 360.0 | the line above the footer (at 610.2) |
+| Chollet 318 (531 × 666) | **582.0** | **57.0 – 201.0** | **144.0** | **the line above the footnote** |
+| Dixon 115 (439 × 666) | **599.8** | **53.9 – 155.9** | **102.1** | **the line above the footnote** |
+
+- On all three pages, **the footnote line is the only short one**, and it starts at the
+  left edge of the text. Géron's other lines are all full width (360): the footer line,
+  and also the frame around the figure, which comes out as separate top and bottom lines.
+- So the two lines on Géron 193 can be told apart by length, as I thought: 90 for the
+  footnote line, 360 for the footer line.
+- Each publisher has its own length: Géron 90, Chollet 144, Dixon 102.
+
+Only 3 pages so far. Tables, charts or underlines could have short lines too, so I don't
+know yet whether a short line always means footnotes.
+
+### Decision: move footnotes to the end of their page
+
+Three options: remove them all, move them to the end of their page, or leave them where
+the text puts them. I'm **moving them to the end of their page**:
+- Removing them would lose the explanations, not just the citations.
+- Leaving them means O'Reilly footnotes keep cutting into the text at the top of the page
+  (and blocking words broken across pages, like `sam‐` / `pling`).
+- At the end of the page they're out of the reading flow but still searchable, and the
+  page number for citations stays right.
+
+How to find them: every text line **below the short drawn line** near the bottom of the
+page. One idea for all four books, it works in Dixon where the font count found nothing,
+and it uses the position, so it doesn't matter that O'Reilly lists footnotes first. The
+footnote fonts (8.0 MinionPro, 8.5 NewBaskerville) stay as a cross-check. First I need to
+check on every page that the short line only shows up above footnotes.
+
+The marks in the text (`bagging1`) are a separate step.
+
+**Drawn lines in every book** (`scripts/count_short_lines.py`: every flat line, at most 2
+points high and at least 20 long, on every content page, counted by rounded length;
+"pages" = how many different pages have that length; "bottom" = share in the lowest
+quarter of the page):
+
+| Book | Footnote line | Lines | Pages | At the bottom | Footnote text lines (font check) |
+|---|---|---|---|---|---|
+| Chollet | **144** | 34 | 34 | **100%** | 71 (about 2 per page) |
+| Huyen | **90** | 198 | 196 | 94% | 560 (about 3 per page) |
+| Géron | **90** | 253 | 253 | **99%** | 663 (about 2.6 per page) |
+| Dixon | **102** | 64 | 59 | 91% | not found by font |
+
+- **Each book has one footnote-line length**, the same as on the screenshot pages, and no
+  other common length is close to it. Huyen uses 90 like Géron (same O'Reilly design).
+- **Chollet and Géron are clean:** one line per page, (almost) always at the bottom.
+- **The page counts fit the font check:** 2 to 3 footnote text lines per page with a
+  footnote line, which is about what a footnote or two takes.
+- **Not perfect in Huyen and Dixon:** Huyen has 2 pages with two 90-lines and 6% of them
+  (about 12) not in the lowest quarter. Dixon has 5 pages with two 102-lines and 9% (about
+  6) higher up. They could be footnote lines sitting higher because the footnotes below
+  are long, or a line of the same length in a table or figure. Not checked.
+- **The other common lengths are clearly different:** 360 in O'Reilly (footer line, plus
+  frames and tables, so only about 60% at the bottom), 332 in Dixon (full-width table
+  lines, 25% at the bottom), and in Chollet a few short lines in figures (0% at the
+  bottom).
+
+**The odd cases** (same script, with the footnote-line length now in `books.toml` as
+`footnote_line`: 144 / 90 / 90 / 102). Printed: every footnote-length line on a page that
+has two or more of them, or that has one above the lowest quarter, with the first text
+line right below it.
+
+| Book | Odd lines | What's below them |
+|---|---|---|
+| Chollet | none | |
+| Géron | 3 (pages 43, 197, 609) | footnotes (`'6 I'll show the installation steps …'`, `'8 Tin Kam Ho, …'`). The line is at y≈486–492 of 662, just above the lowest quarter. |
+| Huyen | 9 single lines | footnotes (`'10 Fun fact: Ilya Sutskever …'`, `'2 A 2023 study by a16z …'`), at y≈448–492 of 662 |
+| Huyen | **3 lines on page 139** (y 463, 476, 500) | **a table**: `'MLflow.metrics'`, `'LangChain Criteria Evaluation'`, `'Ragas'` |
+| Dixon | **6 lines on page 212** (y 63–123, top of the page) | **a table**: `'Predicted'`, `'Actual'`, `'m11'`, `'m21'`, … |
+
+- **Every single odd line is a real footnote line**, just a bit higher because the
+  footnotes below it are long. Lowest seen: y=447.6 of 662 (Huyen 186), about two thirds
+  down the page.
+- **The only false alarms are two tables** that happen to use lines of the same length:
+  Huyen 139 (3 lines) and Dixon 212 (6 lines). This also explains the earlier numbers:
+  Huyen 198 lines on 196 pages (page 139 has 3), Dixon 64 lines on 59 pages (page 212 has
+  6), so every other page has exactly one.
+- **So the rule:** a page has footnotes if it has **exactly one** line of the book's
+  footnote length, and it's in the **lower half** of the page. Exactly one rules out both
+  tables. The lower half is extra safety, since every real one is at least two thirds
+  down.
+
+(The tables printed twice in this run, because I left the old print block in as well.)
+
+### Splitting footnotes off when reading (`pdf_reader.py`)
+
+Change to the plan: the footnotes don't go straight onto the end of the page text, they get
+their own field. If they came right after the main text, a word broken at the end of the
+page (like Géron's `sam‐`) would be joined onto the first footnote, the same wrong join I
+had with the footer. So `read_pages` now gives every page `text` (everything except the
+footnotes, in the normal order, headers and footers included) and `footnotes` (the lines
+in the footnote area, sorted top to bottom).
+
+How it works: `text_lines` reads every line with its `y` (`get_text("dict")`),
+`flat_lines` finds the drawn lines, and `footnote_area` applies the rule (exactly one
+footnote-length line, in the lower half). The area ends at the next **longer** drawn line
+below it, so the O'Reilly footer (below its own 360 line) stays in `text`.
+
+(First run: `doc.close()` / `return pages` and `return lines` were indented one level too
+far, so only one page was read, and only its first block. Plus a misplaced bracket in the
+last `join`.)
+
+| Book | Pages with footnotes | Footnote lines | Font check (footnote font) |
+|---|---|---|---|
+| Chollet | **34** | 73 | 71 |
+| Huyen | **195** | 564 | 560 |
+| Géron | **253** | 712 | 663 |
+| Dixon | **58** | 156 | not found |
+
+- **The page counts are exactly as predicted:** the footnote-line counts from
+  `count_short_lines.py` minus the two table pages (Huyen 139, Dixon 212).
+- **The line counts are close to the font check.** Géron has 49 more. Maybe lines whose
+  biggest piece is in another font (italic, or code like `tf.keras`) were counted as a
+  different font in the font check. Not checked.
+- **Dixon's footnotes are found now** (58 pages), e.g. page 222:
+  `'1Dynamic Bayesian networks models are a graphical model …'`, with the number glued on.
+- **The samples look right:** the footnotes are footnotes (`'6\t See Cho et al., …'`,
+  `'7 Shreya Shankar shared a great writeup …'`, `'8 This function is specific to
+  tf.keras. …'`), and the text starts with main text or the header, not with a footnote.
+  Huyen 219 now starts with `'idea is to insert a random piece of information …'`.
+- Chollet 375's text starts with a line that's just `'\t'`, then the header. The header
+  rule skips empty lines, so it shouldn't matter. The header/footer counts will tell.
+
+Zoomed in on Dixon p. 115 (screenshot): the footnote (`²There is some redundancy …`) looks
+like the **same serif font as the main text, just smaller**, with the `2` raised. The same
+pattern as Chollet (NewBaskerville 10.0 → 8.5) and O'Reilly (MinionPro 10.5 → 8.0). By eye
+I can't tell the exact size. Dixon's font names are scrambled (`BvvpydFykrbnTimes-Roman`),
+so the same font might show up under different names.
+
+**Cross-check: footnote areas vs footnote font** (`scripts/check_footnote_areas.py`). It
+uses the real `footnote_area` from `pdf_reader.py`, sorts every line of every page into
+"inside an area" or "outside", takes the most common size + font **inside** as the book's
+footnote style, and then lists the two suspicious groups: footnote style **outside** the
+areas (missed footnotes?) and other styles **inside** (wrong lines?).
+
+| Book | Footnote style (inside) | Missed? | Wrong? |
+|---|---|---|---|
+| Chollet | 8.5 NewBaskerville-Roman (71 of 73) | **0** | 2: one italic footnote line, and **`'466'` (9.0 bold)** |
+| Huyen | 8.0 MinionPro-Regular (560 of 564) | **0** | 4, all italic footnote lines |
+| Géron | 8.0 MinionPro-Regular (635 of 712) | 28 | 77, all italic footnote lines (titles of papers) |
+| Dixon | **8.5 Times-Roman** (148 of 156) | 3,416 | 8, math in footnotes and one italic line |
+
+- **Dixon's footnote font:** 8.5 Times-Roman. So my screenshot was right: Times-style
+  like the text, just smaller. The scrambled names didn't split it (148 lines under one
+  name); the other lines inside are math fonts (`MTMI`, `MTEX`) inside footnotes with
+  formulas, plus a few control characters (`'\x07'`, `'\x08'`) from the math font.
+- **"Wrong" lines are almost all fine:** footnote lines with italics (paper and book
+  titles). This explains Géron's extra 49 lines from before: 77 italic lines.
+- **One real problem: Chollet page 466.** Its page number `'466'` is **inside** the
+  footnote area, so it's at the bottom of the page. Every Chollet page starts with its
+  label in the text, so this one probably has the page number printed at the bottom
+  (a chapter opening page?), and now it would be moved into the footnotes. Not checked.
+- **"Missed" isn't clear yet:**
+  - Chollet and Huyen: 0.
+  - Géron 28: the 8 examples are a lone `'2'` (7×, probably small exponents in formulas,
+    like x²) and `'recall'`. Not footnotes, but I haven't seen the other 20.
+  - Dixon 3,416: 8.5 Times-Roman is also used for running headers (`y=36`: `'112'`,
+    `'Maximum Entropy Inverse Reinforcement Learning'`), reference lists (`'Dixon, M.
+    (2018b). …'`) and figure labels. So in Dixon the font alone says nothing, and 3,416
+    lines are too many to read.
+
+**Chollet 466 explained:** on Chollet's chapter opening pages the page number is printed
+at the **bottom middle** of the page (normal pages have it at the top). In the plain text
+it still comes first, which is why the header rule worked on all 608 pages. It only
+becomes a problem when a chapter opening page **also has footnotes**: then the number is
+inside the footnote area and gets moved into the footnotes. Page 466 is the only such page
+in Chollet. Fix: a line that's just the page's own label never counts as a footnote.
+(Dixon's chapter openings have their page number and © block at the bottom too. If one of
+them has footnotes, the © lines would land in the footnotes. The header/footer counts
+would show it: Dixon must still lose 1589 lines.)
+
+After the fix (`split_page` keeps a line that's just the page label in `text`): Chollet
+72 footnote lines (was 73), as expected. **Dixon 155 (was 156)**, so a Dixon page also had
+its page number inside the footnote area. That fits a chapter opening page with a
+footnote, and then its © lines are probably in the footnotes now. Not checked yet; the
+header/footer count (1589) will show it.
+
+Found it (screenshot): **Dixon p. 81, the opening page of Chapter 3.** Footnote 1
+(`Surrogate models learn the output of …`) sits below the short line, and right under it
+comes the © block (`© Springer Nature Switzerland AG 2020`, `M. F. Dixon et al., …`, the
+DOI link) with the page number `81` on the same row as the © line. There's **no drawn
+line** between the footnote and the © block, so the footnote area runs to the bottom of
+the page and takes the © block with it. The page number now stays in `text` (label fix),
+but the 3 © lines don't. Fix: the footnote area ends at a line that starts with `©`.
+
+After the fix: **Dixon 152 footnote lines** (was 155), exactly the 3 © lines back in
+`text`. Footnote lines now: Chollet 72, Huyen 564, Géron 712, Dixon 152, on 34 / 195 /
+253 / 58 pages.
+
+### Cleaning the footnotes too (`clean_pages` in `text_cleaner.py`)
+
+`clean_book` is now `read_pages` + `clean_pages(pages, publisher)`, so a test can read a
+book once (reading is slow now, because of the drawings) and still clean it. Footnotes get
+NFKC and the joining of broken words, but **separately** from the text, so a broken word at
+the end of the text can't be glued onto a footnote. The dictionary is built from text and
+footnotes together. The result has a 4th field, `footnotes`.
+
+**Regression test:** headers and footers must still remove the same lines as before the
+new reading.
+
+| Book | Before | Now | |
+|---|---|---|---|
+| Chollet | 1216 | **1214** | 2 short |
+| Huyen | 1454 | 1454 | ✓ |
+| Géron | 2307 | 2307 | ✓ |
+| Dixon | 1589 | **1585** | 4 short |
+
+2 is exactly one Manning header, 4 exactly one Springer footer. My guess: the two special
+pages, Chollet 466 and Dixon 81 (chapter openings with a footnote). Not checked yet. No
+page starts or ends with its page number, so on Chollet 466 the number must be somewhere in
+the middle of the text.
+
+`show_page_edges.py` (first and last 6 lines of the new `text`) on both pages:
+- **Chollet 466** now starts with `'16'`, `'Text generation'`, `'This chapter covers'`:
+  the chapter number, not the page number. So the header rule (first line = label) finds
+  nothing, and the 2 lines aren't removed. `'466'` isn't in the first or last 6 lines.
+- **Dixon 81** now ends with main text (`'“surrogate” models of derivative prices.1'`),
+  not with the © block. So the footer rule finds nothing, and the 4 lines aren't removed.
+  The © lines aren't in the first or last 6 lines either.
+
+So both are in the text, but somewhere in the middle, while the old plain text had them
+first (Chollet) and last (Dixon). Not explained yet.
+
+**Correction:** they're not in the middle. Printing every line on Dixon 81 that's the page
+number or starts with `©` found **none** in the text, and the footnotes were:
+`'1Surrogate models learn …'`, `'of input data.'`, `'© Springer Nature Switzerland AG
+2020'`, `'81'`, `'M. F. Dixon et al., …'`, `'https://doi.org/…'`. That's exactly what the
+reader did **before** the page-number fix and the © fix, although both fixes are in
+`pdf_reader.py`. I ran this (and probably the regression test) in PyCharm's Python
+Console, which keeps the old version of a module it imported earlier. That would also
+explain Dixon's 154 footnote lines after cleaning: the old reader had 156. To be
+confirmed by running the regression test again in the terminal.
+
+**Confirmed.** Run again in the terminal (`uv run python -m ml_assistant_rag.text_cleaner`):
+
+| Book | Header/footer lines removed | Text lines | Footnote lines (cleaned) | Broken words left (text / footnotes) |
+|---|---|---|---|---|
+| Chollet | **1216** ✓ | 21,256 | 68 on 34 pages | 0 / 0 |
+| Huyen | **1454** ✓ | 13,000 | 507 on 195 pages | 1 / 0 |
+| Géron | **2307** ✓ | 21,344 | 651 on 253 pages | 15 / 0 |
+| Dixon | **1589** ✓ | 26,190 | 150 on 58 pages | 1 / 0 |
+
+**All four match exactly**, so splitting off the footnotes didn't move a single header or
+footer line, including the hard pages (Géron's footnote right above the footer line,
+Chollet 466's page number at the bottom, Dixon 81's © block right under a footnote). No
+page starts or ends with its page number. The broken words left in the text are the same
+17 cross-page words as before; none in the footnotes.
+
+Lesson: after changing a module, run things with `uv run` in the terminal (or restart the
+Python Console), otherwise the console uses the old version.
+
+The rest:
+- Text lines 21,257 / 13,000 / 21,344 / 26,190; footnote lines 69 / 507 / 651 / 154 on
+  34 / 195 / 253 / 58 pages. Fewer footnote lines than before cleaning (72 / 564 / 712)
+  because joined words turn 2 lines into 1. Except Dixon: 154 after cleaning vs 152 when
+  reading. Not explained.
+- Broken words left: 0 / 1 / 15 / 1 in the text (the same cross-page words as before), 0
+  in the footnotes.
+- The samples look right: Huyen 219's text ends with main text and its footnote is
+  `'7 Shreya Shankar shared a great writeup …'`; Chollet 375's footnote is one citation
+  over 2 lines. The footnote marks are still glued on in the text (`the patient.7 Make
+  sure …`).
+
+To check "missed" better: a real footnote's first line is near the bottom of the page and
+starts with a number followed by text. Filtering on that should leave only lines worth
+looking at.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -990,6 +1426,28 @@ around it. Figure labels and table cells go with "tables, images and math: later
 - [x] Put the cleaning steps together in order: NFKC → headers/footers → count words → join broken words (`clean_book`)
 - [x] Géron: why are 15 broken words left after `clean_book` (0 before removing footers)? (all 17 in all books are words broken across two pages; before, they were glued onto the footer)
 - [ ] Join words broken across two pages (10 easy cases; 6 have footnotes in between, 1 a caption)
+- [x] Find what footnotes look like in each book (`check_footnotes.py`: O'Reilly at the top with `N `, Chollet `N\t ` shared with code notes, Dixon none found)
+- [ ] O'Reilly: where does the footnote block at the top of a page end?
+- [x] Look at font size and position of every line on one page (Géron 193): can they find footnotes? (yes on this page: footnotes 8.0, text 10.5, footer 9.0)
+- [x] Count the font sizes in every book: is the footnote size used only for footnotes? (O'Reilly: mostly yes, 8.0; Chollet: no, 8.0 is code; Dixon: unclear)
+- [x] Count by size **and** font, and look at the rows that are mostly at the bottom (Chollet 8.5 NewBaskerville, O'Reilly 8.0 MinionPro; Dixon not found)
+- [ ] Dixon: what size and font is the footnote on page 115 (index 136)?
+- [x] Look at drawn lines on the three screenshot pages (`show_lines.py`: the footnote line is the only short one; Géron 90, Chollet 144, Dixon 102)
+- [x] Count short drawn lines in every book: is there one length per book, and only on footnote pages? (yes: Chollet 144, Huyen/Géron 90, Dixon 102)
+- [x] Huyen and Dixon: look at the footnote-length lines that are higher up or two on a page (all real footnote lines, except two tables: Huyen 139, Dixon 212)
+- [x] Split footnotes off in `read_pages` (own `footnotes` field; 34 / 195 / 253 / 58 pages, as predicted)
+- [x] Cross-check footnote areas against the footnote font (`check_footnote_areas.py`: no wrong lines except Chollet 466's page number; Dixon footnotes are 8.5 Times-Roman)
+- [ ] "Missed" check, narrowed: footnote style, outside the areas, in the lowest quarter, starting with a number + text
+- [x] Chollet 466: why is the page number inside the footnote area? (chapter opening pages have the number at the bottom middle)
+- [x] Keep a line that's just the page label out of the footnotes (`split_page`; Chollet 73 → 72, Dixon 156 → 155)
+- [x] Dixon: which page had its label in the footnote area, and are its © lines in the footnotes now? (p. 81, Chapter 3 opening: yes, no drawn line between footnote and © block)
+- [x] End the footnote area at a `©` line (`split_page`; Dixon 155 → 152)
+- [x] `clean_book`: clean the footnotes too, and re-check that headers/footers still remove 1216 / 1454 / 2307 / 1589 lines (Huyen, Géron ✓; Chollet 2 short, Dixon 4 short)
+- [x] Look at the text of Chollet 466 and Dixon 81 after reading: where are the page number and the © block? (not first / not last anymore)
+- [x] Find the exact line numbers of `'466'` and the © lines in the new text (they were in the footnotes: an old version of `pdf_reader` in the Python Console)
+- [x] Run the regression test again in the terminal (1216 / 1454 / 2307 / 1589, all exact; Dixon 150 footnote lines)
+- [ ] Footnote marks glued to words in the main text (`bagging1`, `performance.2`): how to remove them?
+- [x] Decide what to do with footnotes (move them to the end of their page)
 - [ ] Decide whether to drop Part divider pages (Dixon 210, 297; Géron 306)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)

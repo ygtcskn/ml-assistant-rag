@@ -113,51 +113,62 @@ def remove_headers_footers(text, label, publisher):
         raise ValueError(f"No header/footer rule for publisher {publisher!r}")
     return "\n".join(lines[header:len(lines) - footer])
 
-def clean_book(book):
-    """Read and clean all content pages of one book. Returns a list of {index, label, text}."""
-    pages = read_pages(book)
-
+def clean_pages(pages, publisher):
+    """Clean pages from read_pages. Returns a list of {index, label, text, footnotes}."""
     texts = []
+    notes = []
     for page in pages:
         text = normalize_unicode(page["text"])
-        text = remove_headers_footers(text, page["label"], book["publisher"])
-        texts.append(text)
+        texts.append(remove_headers_footers(text, page["label"], publisher))
+        notes.append(normalize_unicode(page["footnotes"]))
 
-    words = count_words(texts)
+    words = count_words(texts + notes)
 
     cleaned = []
-    for page, text in zip(pages, texts):
+    for page, text, note in zip(pages, texts, notes):
         cleaned.append({
             "index": page["index"],
             "label": page["label"],
             "text": join_broken_words(text, words),
+            "footnotes": join_broken_words(note, words),
         })
     return cleaned
 
 
+def clean_book(book):
+    """Read and clean all content pages of one book. Returns a list of {index, label, text, footnotes}."""
+    return clean_pages(read_pages(book), book["publisher"])
+
+
 if __name__ == "__main__":
     for book in load_books():
-        pages = clean_book(book)
-        texts = [page["text"] for page in pages]
+        pages = read_pages(book)
+
+        removed = 0
+        for page in pages:
+            text = normalize_unicode(page["text"])
+            cleaned_text = remove_headers_footers(text, page["label"], book["publisher"])
+            removed += count_lines(text) - count_lines(cleaned_text)
+
+        cleaned = clean_pages(pages, book["publisher"])
+        texts = [page["text"] for page in cleaned]
+        notes = [page["footnotes"] for page in cleaned]
 
         label_left = []
-        for n, page in enumerate(pages):
-            lines = page["text"].split("\n")
-            for i, line in enumerate(lines):
-                if is_broken(line.rstrip()):
-                    where = "LAST line" if i == len(lines) - 1 else f"line {i + 1} of {len(lines)}"
-                    next_page = pages[n + 1]["text"].split("\n")[0] if n + 1 < len(pages) else ""
-                    print(f"    broken on page {page['label']!r} ({where}): {line[-40:]!r}")
-                    print(f"        next page starts: {next_page[:40]!r}")
-
-        for page in pages:
+        for page in cleaned:
             lines = page["text"].split("\n")
             if lines[0].strip() == page["label"] or lines[-1].strip() == page["label"]:
                 label_left.append(page["label"])
 
-        middle = pages[len(pages) // 2]
+        with_notes = [page for page in cleaned if page["footnotes"]]
+        sample = with_notes[len(with_notes) // 2]
+
         print(book["file"])
-        print(f"    {len(pages)} pages, {sum(count_lines(text) for text in texts)} lines")
-        print(f"    lines still ending in a broken word: {len(find_broken_lines(texts))}")
+        print(f"    header/footer lines removed: {removed}")
+        print(f"    {len(cleaned)} pages, {sum(count_lines(t) for t in texts)} text lines, "
+              f"{sum(count_lines(n) for n in notes)} footnote lines on {len(with_notes)} pages")
+        print(f"    broken words left: {len(find_broken_lines(texts))} in text, "
+              f"{len(find_broken_lines(notes))} in footnotes")
         print(f"    pages that still start or end with their page number: {label_left}")
-        print(f"    page {middle['label']!r} starts: {middle['text'].split(chr(10))[:3]!r}")
+        print(f"    page {sample['label']!r} text ends:  {sample['text'].split(chr(10))[-2:]!r}")
+        print(f"    page {sample['label']!r} footnotes: {sample['footnotes'].split(chr(10))[:2]!r}")
