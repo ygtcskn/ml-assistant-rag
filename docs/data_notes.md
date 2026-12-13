@@ -835,6 +835,56 @@ Something for later: Huyen page 249 now starts with a figure caption, and it loo
 `'Figure 5-16. tion hierarchy proposed by Wallace et al. (2024).'`. Figure captions are a
 separate problem from headers and footers.
 
+## Figure and table captions
+
+Captions aren't noise like headers: `Figure 5-16. Instruction hierarchy …` says what a
+figure shows, so they're worth keeping. What I wanted to know is how each book writes
+them, and whether they land cleanly between sentences or in the middle of one.
+
+`scripts/check_captions.py` looks at the text **after** removing headers and footers. It
+finds lines that **start** with `Figure`, `Table`, `Fig` or `Tab`, turns every number into
+`N` to see the "shape" (`Figure 5-16.` → `Figure N-N.`), and prints 5 random ones with the
+line before and after.
+
+| Book | Lines found | Most common shapes |
+|---|---|---|
+| Chollet | 222 | `Figure N.N` 214, `Table N.N` 7, `Figure N` 1 |
+| Huyen | 260 | `Figure N-N.` 170, `Table N-N.` 49, `Figure N-N` 34, `Table N-N` 5 |
+| Géron | 391 | `Figure N-N.` 293, `Figure N-N` 37, `Figure N-N).` 22, `Table N-N.` 12, plus appendix figures `Figure E-N.`, `Figure D-N.` |
+| Dixon | 159 | `Fig. N.N` 94, `Table N.N` 35, `Figure N.N` 18, a few with `a`/`b`/`c` |
+
+So every publisher has its own style: Manning `Figure 9.2` (with two spaces before the
+title in the samples), O'Reilly `Figure 5-16.` with a dot, Springer `Fig. 10.3`.
+
+**Not every line that starts with Figure/Table is a caption.** Some are normal sentences
+that happen to start a line:
+- Chollet 374: `'Figure 13.11 shows the results. Success! …'`
+- Dixon 42: `'Table 1.8 when x = (1, 0).'`, the end of an exercise sentence that wrapped.
+- Huyen 219: the line after a caption is `'Figure 5-4 shows the result from the paper …'`.
+
+My guess (not checked): in the O'Reilly books the dot after the number separates the two.
+`Figure N-N.` is a caption, while `Figure N-N` without a dot, and Géron's `Figure N-N).`
+and `Figure N-N,`, are references in the text. In Dixon, `Fig.` might be the captions and
+`Figure` the references.
+
+**Where captions land:** in all 20 samples the caption sits **between** sentences. The
+line before ends a sentence (or is empty because the caption starts the page), and the
+line after starts a new one or continues the caption. None cut a sentence in half. That's
+only 20 samples, though, and Huyen 249 (`tion hierarchy`) is still unexplained.
+
+Other things the samples show:
+- **Captions often run over 2 lines** (Chollet 9.2, Huyen 2-8 and 5-8, Dixon 10.3 and 9.2).
+  Huyen's even breaks a word inside the caption (`num‐` / `ber`), which my joining code
+  already handles.
+- **Text from inside figures and tables comes out as loose lines:** `'stride=2×2'` right
+  before Chollet's Figure 9.2, `'Hyperparameter'` (the first table cell) right after
+  Géron's Table 10-2, and Dixon's `'Fig. 4.4 Hyperplanes'` / `'defined by three neurons
+  in'`, which looks like a narrow caption beside the figure.
+
+**Decision for now:** keep captions as they are, no removal. When I turn lines back into
+paragraphs, a caption should become its own paragraph and not be glued onto the text
+around it. Figure labels and table cells go with "tables, images and math: later".
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -888,7 +938,9 @@ separate problem from headers and footers.
 - [x] Manning (Chollet) headers (first line is the label on all 608 pages, remove 2 lines)
 - [x] Springer (Dixon) headers and footers (header up to the label on 520 pages, 4-line © footer on the 12 chapter openings, only the 2 Part dividers have neither)
 - [x] Write one `remove_headers_footers` in `text_cleaner.py` with a rule per publisher (removed lines match the prediction exactly in all four books)
-- [ ] Huyen: why does the caption on page 249 start with `tion hierarchy`? (figure captions in general)
+- [x] Look at figure and table captions in every book (`check_captions.py`: each publisher has its own style, all 20 samples sit between sentences, keep them)
+- [ ] Huyen: why does the caption on page 249 start with `tion hierarchy`?
+- [ ] Paragraph step: keep each caption as its own paragraph (check whether "dot after the number" really separates captions from references)
 - [ ] Put the cleaning steps together in order: NFKC → headers/footers → count words → join broken words
 - [ ] Decide whether to drop Part divider pages (Dixon 210, 297; Géron 306)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
