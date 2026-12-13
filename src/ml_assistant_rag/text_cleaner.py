@@ -65,25 +65,69 @@ def find_broken_lines(texts):
                 broken.append(line)
     return broken
 
+def oreilly_footer_size(lines, label):
+    """How many of the last lines are the OReilly footer? 3, 1, or 0."""
+    if len(lines) >=3:
+        first, middle, last = [line.strip() for line in lines[-3:]]
+        if middle == "|" and (first == label or last == label):
+            return 3
+    if lines and lines[-1].strip() == label:
+        return 1
+    return 0
+
+def manning_header_size(lines, label):
+    """How many of the first lins are the Manning header? 2, or 0."""
+    if len(lines) >= 2 and lines[0].strip() == label:
+        return 2
+    return 0
+
+def springer_header_size(lines, label):
+    """How many of the first lines are the Springer header? 3, 2, or 0."""
+    first_lines = [line.strip() for line in lines[:3]]
+    if label not in first_lines:
+        return 0
+    if first_lines[0] == label:
+        return 3
+    return first_lines.index(label) + 1
+
+def springer_footer_size(lines, label):
+    """Is there a 4-line copyright footer at the end? 4, or 0."""
+    if len(lines) >= 4 and lines[-1].strip() == label and lines[-4].strip().startswith("\u00a9"):
+        return 4
+    return 0
+
+def count_lines(text):
+    """How many lines with text does this page have? (Test)"""
+    return len([line for line in text.split("\n") if line.strip()])
+
+def remove_headers_footers(text, label, publisher):
+    """Remove the page's header and footer, using the rule for its publisher."""
+    lines = [line for line in text.split("\n") if line.strip()]
+    if publisher == "oreilly":
+        header, footer = 0, oreilly_footer_size(lines, label)
+    elif publisher == "manning":
+        header, footer = manning_header_size(lines, label), 0
+    elif publisher == "springer":
+        header, footer = springer_header_size(lines, label), springer_footer_size(lines, label)
+    else:
+        raise ValueError(f"No header/footer rule for publisher {publisher!r}")
+    return "\n".join(lines[header:len(lines) - footer])
+
+
 if __name__ == "__main__":
-    random.seed(99)
     for book in load_books():
-        texts = [normalize_unicode(page["text"]) for page in read_pages(book)]
-        words = count_words(texts)
-        cleaned = [join_broken_words(text, words) for text in texts]
+        pages = read_pages(book)
+        before = 0
+        after = 0
+        for page in pages:
+            text = normalize_unicode(page["text"])
+            cleaned = remove_headers_footers(text, page["label"], book["publisher"])
+            before += count_lines(text)
+            after += count_lines(cleaned)
 
-        joined_lines = []
-        for text, new_text in zip(texts, cleaned):
-            old_lines = set(text.split("\n"))
-            for line in new_text.split("\n"):
-                if line not in old_lines:
-                    joined_lines.append(line)
-
+        middle = pages[len(pages) // 2]
+        cleaned = remove_headers_footers(normalize_unicode(middle["text"]), middle["label"], book["publisher"])
         print(book["file"])
-        print(f"    {len(joined_lines)} joined lines")
-        for line in random.sample(joined_lines, 5):
-            print(f"    sample:   {line!r}")
-        for line in joined_lines:
-            if "|" in line:
-                print(f"    has '|'  {line!r}")
-
+        print(f"    lines removed: {before - after}")
+        print(f"    page {middle['label']!r} now starts: {cleaned.split(chr(10))[:2]!r}")
+        print(f"    page {middle['label']!r} now ends: {cleaned.split(chr(10))[-2:]!r}")

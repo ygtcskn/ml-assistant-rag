@@ -808,6 +808,33 @@ the last 4 lines, if the last line is the label and the line 4 from the end star
 (My first run said all 496/800 pages ended with an empty line. That was a bug in my
 script: `if line.strip` instead of `if line.strip()`, so empty lines were never removed.)
 
+### Removing them (`remove_headers_footers` in `text_cleaner.py`)
+
+One function for all four books: `remove_headers_footers(text, label, publisher)`. It keeps
+only the lines with text, picks the rule by `publisher` from `books.toml`, and cuts
+`header` lines at the top and `footer` lines at the bottom. An unknown publisher raises an
+error instead of quietly doing nothing. The cut is `lines[header:len(lines) - footer]`,
+not `lines[header:-footer]`, because `-0` would cut away the whole page when there's no
+footer.
+
+**Test:** from the checks above I could predict exactly how many lines should go. The
+`__main__` counts the lines with text on every page before and after:
+
+| Book | Expected | Removed |
+|---|---|---|
+| Chollet | 608 × 2 = 1216 | 1216 |
+| Huyen | 481 × 3 + 11 × 1 = 1454 | 1454 |
+| Géron | 761 × 3 + 24 × 1 = 2307 | 2307 |
+| Dixon | 501 × 3 + 19 × 2 + 12 × 4 = 1589 | 1589 |
+
+**All four match exactly.** I also looked at the first and last 2 lines of one page from
+the middle of each book after cleaning (Chollet 305, Huyen 249, Géron 401, Dixon 272):
+no page numbers, chapter names or `|` lines left, just main text and code.
+
+Something for later: Huyen page 249 now starts with a figure caption, and it looks cut:
+`'Figure 5-16. tion hierarchy proposed by Wallace et al. (2024).'`. Figure captions are a
+separate problem from headers and footers.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -858,10 +885,11 @@ script: `if line.strip` instead of `if line.strip()`, so empty lines were never 
 - [x] Look at a sample of joined lines, and check nothing got glued onto a footer (looks right, no footers)
 - [ ] Dixon: how often do control characters like `\r` show up in the text?
 - [x] O'Reilly footers: print the last few lines of a page to see the whole footer, then check the pattern on every page (3-line or 1-line footer; every other page is empty or a divider)
-- [ ] Remove O'Reilly footers in `text_cleaner.py`
 - [x] Manning (Chollet) headers (first line is the label on all 608 pages, remove 2 lines)
 - [x] Springer (Dixon) headers and footers (header up to the label on 520 pages, 4-line © footer on the 12 chapter openings, only the 2 Part dividers have neither)
-- [ ] Write one `remove_headers_footers` in `text_cleaner.py` with a rule per publisher (O'Reilly, Manning, Springer)
+- [x] Write one `remove_headers_footers` in `text_cleaner.py` with a rule per publisher (removed lines match the prediction exactly in all four books)
+- [ ] Huyen: why does the caption on page 249 start with `tion hierarchy`? (figure captions in general)
+- [ ] Put the cleaning steps together in order: NFKC → headers/footers → count words → join broken words
 - [ ] Decide whether to drop Part divider pages (Dixon 210, 297; Géron 306)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
