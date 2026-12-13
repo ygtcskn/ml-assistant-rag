@@ -1351,6 +1351,203 @@ page starts or ends with its page number. The broken words left in the text are 
 Lesson: after changing a module, run things with `uv run` in the terminal (or restart the
 Python Console), otherwise the console uses the old version.
 
+**Narrowed "missed" check** (`check_footnote_areas.py`): a line outside the areas only
+counts as a possible missed footnote if it has the footnote style **and** is in the lowest
+quarter of the page **and** starts like a footnote: a 1–2 digit number, then maybe spaces,
+then a letter, quote or bracket (pattern `\d{1,2}\s*[A-Za-z“"(]`; "maybe spaces" so that
+Dixon's glued `1Dynamic` matches).
+
+| Book | Possible missed footnotes |
+|---|---|
+| Chollet | **0** |
+| Huyen | **0** |
+| Géron | **0** (the 28 lone `'2'`s and `'recall'` are gone) |
+| Dixon | **2** (from 3,416) |
+
+Dixon's two:
+- page 179, y=537: `'10 neurons in each of the two hidden layers. (a) In-sample. (b)
+  Out-of'`. That's a figure caption that wrapped before "10 neurons", not a footnote.
+- page 27, y=560: `'2 to ensure consistency with the ﬁnance literature.'`. Not sure: it
+  could be a footnote on a page where the rule didn't find the line, or a caption or table
+  note (Dixon's captions seem to be small too). Need to look at the page.
+
+So for Chollet, Huyen and Géron, three clues agree (drawn line, font, how the line starts):
+**no footnote was missed.** Dixon: one line left to check.
+
+**Dixon page 27 (screenshot):** it's a note **inside a shaded box** (an example box with a
+blue line at its bottom edge). The box has its own short line, and below it
+`ᵃNote, for avoidance of doubt, that the risk-aversion parameter must be scaled by a
+factor of ½ to ensure consistency with the finance literature.` The mark is a **letter**
+(`a`), not a number. The `2` that my check found is the bottom of the fraction `½`: the
+text comes out as `1` at the end of one line and `2 to ensure …` at the start of the next.
+
+So it's a box note, not a page footnote: it belongs to the box and sits at the end of the
+box, which is already where a reader would expect it. The rule didn't take it, and that's
+fine. Box notes start with a letter, so my "starts with a number" check can't find them,
+and I don't know how many there are. Since they're already at the end of their box, I'm
+leaving them where they are.
+
+**Detection result:** every page footnote in all four books is found, and nothing else is
+taken. The only things left in place are box notes like this one.
+
+### Decision: keep the footnote marks for now
+
+The marks come out as digits glued to the word before them (`bagging1`, `prices.1`,
+`patient.7 Make sure …`). Removing them safely would need the PDF's layout again (raised,
+small, and matching a footnote number on the same page), because a plain text rule would
+also hit real names like `log2`, `F1`, `GPT-4` or `BFloat16`.
+
+I'm **leaving them as they are** for now:
+- There are only about as many marks as footnotes, a few hundred in about 80,000 lines.
+- For the embedding model it's mostly harmless (not checked yet, the model isn't installed):
+  its tokenizer splits at punctuation, so `patient.7` becomes `patient` `.` `7`, a clean
+  word plus a separate number. A mark glued straight onto a word (`bagging1`) stays one
+  word and gets cut into pieces from its vocabulary, probably something like `bag` `##ging`
+  `##1`: the same pieces as `bagging` plus one extra small piece. And one chunk is about
+  300 words, so one extra piece barely changes its vector. A person or Claude reading
+  `patient.7 Make sure` understands it fine.
+- It would matter more for **keyword search** (where `bagging1` and `bagging` are simply
+  different words). I'm not planning keyword search for version 1; if I add it later
+  (hybrid search), I need to look at this again.
+- The joining dictionary counts `bagging1` as a different word, but that only matters
+  for a word that's both broken at a line end and carries a mark. Very rare.
+
+If the evaluation later shows that marks hurt retrieval, I'll come back to it with the
+layout idea above.
+
+**Changed my mind: fixing them after all.** First a check (`scripts/check_footnote_marks.py`):
+for each page, read the footnote numbers (the number at the start of each line in the
+footnote area, pattern `\s*(\d{1,2})\D`, so years like `2014` don't count), then find
+every 1–2 digit span in the main text that's **smaller** than the biggest text in its
+line, and sort it by whether the page has a footnote with that number. Also counted:
+how many of them PyMuPDF flags as raised (superscript).
+
+| Book | Footnotes found | Small numbers in text | Raised | Matching a footnote number | Not matching |
+|---|---|---|---|---|---|
+| Chollet | 38 | 116 | 38 | **38** | 78 |
+| Huyen | 249 | 289 | 255 | **246** | 43 |
+| Géron | 352 | 820 | 439 | **365** | 455 |
+| Dixon | 67 | 3,662 | 1,579 | **147** | 3,515 |
+
+- **Chollet and Huyen look clean:** matching ≈ footnotes, and the examples are real marks
+  after a word or punctuation (`'rsy and debate.' + '1'`, `'called RoBERTa,' + '3'`,
+  `'ety of fields.”' + '20'`). The non-matching ones are math (`'x' + '1'`, `'+ 0.54' +
+  '2'`) or numbers at the start of a line (Chollet's numbered notes in code listings,
+  probably).
+- **Géron and Dixon have more matches than footnotes,** so math numbers that happen to
+  equal a footnote number get in: Géron `'x' + '1'`, `'(Ridge) or an ℓ' + '1'` (the ℓ1
+  norm!), Dixon `'σ' + '2'` (σ²), `'(' + '1'`. Removing those would damage formulas.
+- The difference I see: a real mark is **glued directly** onto a whole **word** (2+ letters)
+  or closing punctuation (`.` `,` `”` …). Math numbers come after a single variable (`x`,
+  `σ`, `ℓ`) or a bracket or operator. And Chollet's 38 matches are exactly his 38 raised
+  numbers, so "raised" also looks like a useful clue (exponents are raised too, but
+  subscripts like x₁ aren't).
+
+**Stricter rule, first try:** a mark must be small, **raised**, match a footnote number on
+the page, and be glued directly to a word of 2+ letters or to `. , ; : ” ’ "`.
+
+| Book | Footnotes | Marks | Rejected although the number matches |
+|---|---|---|---|
+| Chollet | 38 | 36 | 2 |
+| Huyen | 249 | 243 | 3 |
+| Géron | 352 | 328 | 37 |
+| Dixon | 67 | 66 | 81 |
+
+- **The marks are all real** in the examples (`'debate.' + '1'`, `'big clusters.' + '23'`,
+  `'ivative prices.' + '1'`), and there are never more marks than footnotes now.
+- **But the rule is too strict.** Many rejected ones are real marks after things I didn't
+  allow:
+  - after `?`: `'he source text?' + '3'`, `'on it yourself?' + '17'` (Huyen)
+  - after `)`: `'gence (ARC-AGI)' + '4'` (Chollet), `'(BNNs)' + '5'`,
+    `'(human cortex)' + '6'`, `'imization (PPO)' + '25'`, `'packages)' + '22'` (Géron)
+  - after a number: `'n December 2013' + '1'` (Chollet), `'1958' + '1'`, `'in 2016' + '29'`,
+    `'Inception-v4' + '18'`, `'Figure 18-11' + '19'` (Géron), `'1948' + '3'` (Dixon)
+  - at the start of a line (nothing before it): `'' + '2'` (Huyen 114)
+- **The math is rejected correctly:** `'θ' + '1'`, `'x' + '1'`, `'(Ridge) or an ℓ' + '1'`,
+  `'σ' + '2'`, `'||' + '2'`, `'−' + '1'`. Also `'(log' + '2'` and `' log' + '2'`: "log"
+  ends with two letters, so rule 4 would let it through, but log₂ is a subscript, not
+  raised, so rule 2 stops it. Both rules are needed.
+- Allowing `)` and numbers is a risk in math: `f(x)²` or `10²` are raised and come after
+  `)` or a digit. If such a page also has footnote 2, it would be removed by mistake. One
+  way to spot that: a real footnote number has only **one** mark on its page, so a number
+  with two or more marks on the same page is suspicious.
+
+**Second try:** also allow `?`, `!`, `)` and a digit before the mark, and list numbers with
+2+ marks on the same page.
+
+| Book | Footnotes | Marks | Rejected although the number matches | Numbers with 2+ marks on a page |
+|---|---|---|---|---|
+| Chollet | 38 | **38** | 0 | 0 |
+| Huyen | 249 | **245** | 1 (`'' + '2'`, a mark at the start of a line) | 0 |
+| Géron | 352 | **353** | 12, all math | 2 |
+| Dixon | 67 | **67** | 80, all math | 1 |
+
+- **Chollet is perfect**, Huyen almost (one mark at a line start, and 3 footnotes with no
+  mark found).
+- **Rejected is only math now:** `'θ' + '1'`, `'(log' + '2'`, `'is equal to log' + '2'`
+  (log₂, not raised), `'(Ridge) or an ℓ' + '1'`, `'σ' + '2'`, `'||' + '2'`.
+- **The numbers with 2+ marks show what the safety check was for:**
+  - Géron 725: `'),' + '2'` (the real mark) and four times `'ty is 1 – (1/5)' + '2'`,
+    `' – (4/5)' + '2'` …: squared fractions in a formula (1 − (1/5)² − (4/5)²). Allowing
+    `)` let them in.
+  - Dixon 169: `', the Jacobian' + '2'` (the real mark) and `'tanh' + '2'` (tanh², math
+    after a whole word, so even the strict rule takes it).
+  - Géron 463: `'-5 architecture' + '10'` and `' original paper' + '10'`. Both look like
+    real marks. Not checked which one belongs to footnote 10.
+
+Removing a math number damages a formula (`tanh` instead of `tanh²`), while leaving a mark
+in only leaves a small glued number (`Jacobian2`). So when in doubt, keep. Idea for a
+tie-breaker: call a mark after a word or `. , ; : ? ! ” ’ "` **strong**, and one after `)`
+or a digit **weak**. If a footnote number has only one candidate on its page, remove it.
+If it has several, remove the strong one only if there's exactly one; otherwise remove
+none. Then Géron 725 loses only `'),' + '2'`, and Dixon 169 and Géron 463 keep their
+numbers.
+
+**With the tie-breaker** (candidates are collected per page first, then decided per
+footnote number):
+
+| Book | Footnotes | Marks | Kept on purpose | Rejected (math) |
+|---|---|---|---|---|
+| Chollet | 38 | **38** | 0 | 0 |
+| Huyen | 249 | **245** | 0 | 1 (a mark at a line start) |
+| Géron | 352 | **347** | 6 | 12 |
+| Dixon | 67 | **65** | 2 | 80 |
+
+Exactly as predicted. Kept on purpose: Géron 463 (two `'10'`s after words) and the four
+squared fractions on Géron 725, Dixon 169 (`'tanh' + '2'` and `', the Jacobian' + '2'`).
+`'),' + '2'` on Géron 725 is now a mark. The rejected ones are the same math as before.
+One mark example I'm not 100% sure about: Dixon 87, `'t to zero gives' + '2'`, on a page
+full of σ². It's the only candidate for footnote 2 there, and the span right before it is
+the word "gives", not a σ, so it's probably a real mark.
+
+So out of 706 footnotes, 695 marks will be removed. The other 11 stay in the text as a
+small glued number: harmless.
+
+### Removing the marks while reading (`find_marks` in `pdf_reader.py`)
+
+`pdf_reader.py` is the only place that still sees spans, so the rule lives there now:
+`text_lines` keeps each line's spans, `find_marks(lines, top, bottom)` applies the tested
+rule (footnote numbers from the area; small, raised, matching, strong/weak; tie-breaker),
+and `line_text(spans, marks)` glues a line back together without the marks. `split_page`
+also returns how many marks it left out, and `read_pages` stores that as `marks`.
+
+| Book | Marks removed | Check script | Header/footer lines removed |
+|---|---|---|---|
+| Chollet | 38 | 38 | 1216 ✓ |
+| Huyen | **246** | 245 | 1454 ✓ |
+| Géron | 347 | 347 | 2307 ✓ |
+| Dixon | 65 | 65 | 1589 ✓ |
+
+- **The regression test is exact**, and the text and footnote line counts haven't changed
+  (21,256 / 13,000 / 21,344 / 26,190 text lines), so removing marks touched nothing else.
+- **Huyen 219 now reads `… the blood type of the patient. Make sure …`**, without the `7`.
+- **Huyen has 1 more mark than the check script found.** The two read a footnote's
+  number slightly differently: the check script first drops spans that are only spaces and
+  then glues the rest, the real code glues everything. A footnote that starts with a number
+  followed by another number (like `3 2014 …`) would only be read correctly by the real
+  code. That's my guess, not checked. The extra mark passed all the same rules, so it's as
+  safe as the others.
+
 The rest:
 - Text lines 21,257 / 13,000 / 21,344 / 26,190; footnote lines 69 / 507 / 651 / 154 on
   34 / 195 / 253 / 58 pages. Fewer footnote lines than before cleaning (72 / 564 / 712)
@@ -1437,7 +1634,8 @@ looking at.
 - [x] Huyen and Dixon: look at the footnote-length lines that are higher up or two on a page (all real footnote lines, except two tables: Huyen 139, Dixon 212)
 - [x] Split footnotes off in `read_pages` (own `footnotes` field; 34 / 195 / 253 / 58 pages, as predicted)
 - [x] Cross-check footnote areas against the footnote font (`check_footnote_areas.py`: no wrong lines except Chollet 466's page number; Dixon footnotes are 8.5 Times-Roman)
-- [ ] "Missed" check, narrowed: footnote style, outside the areas, in the lowest quarter, starting with a number + text
+- [x] "Missed" check, narrowed: footnote style, outside the areas, in the lowest quarter, starting with a number + text (Chollet, Huyen, Géron 0; Dixon 2)
+- [x] Dixon page 27 (index 49): is `'2 to ensure consistency with the ﬁnance literature.'` a missed footnote? (no: a note with mark `a` inside a box, and the `2` is the bottom of `½`; left in place)
 - [x] Chollet 466: why is the page number inside the footnote area? (chapter opening pages have the number at the bottom middle)
 - [x] Keep a line that's just the page label out of the footnotes (`split_page`; Chollet 73 → 72, Dixon 156 → 155)
 - [x] Dixon: which page had its label in the footnote area, and are its © lines in the footnotes now? (p. 81, Chapter 3 opening: yes, no drawn line between footnote and © block)
@@ -1446,7 +1644,13 @@ looking at.
 - [x] Look at the text of Chollet 466 and Dixon 81 after reading: where are the page number and the © block? (not first / not last anymore)
 - [x] Find the exact line numbers of `'466'` and the © lines in the new text (they were in the footnotes: an old version of `pdf_reader` in the Python Console)
 - [x] Run the regression test again in the terminal (1216 / 1454 / 2307 / 1589, all exact; Dixon 150 footnote lines)
-- [ ] Footnote marks glued to words in the main text (`bagging1`, `performance.2`): how to remove them?
+- [x] Footnote marks glued to words in the main text (`bagging1`, `performance.2`): how to remove them? (first decided to keep them, then changed my mind)
+- [x] Check small numbers in the text against the page's footnote numbers (`check_footnote_marks.py`: Chollet/Huyen clean, Géron/Dixon also match math)
+- [x] Stricter mark rule: raised + matching number + glued to a word or closing punctuation; check that the rejected ones are all math (too strict: real marks after `?`, `)` and numbers get rejected)
+- [x] Allow `?`, `!`, `)` and a digit before a mark, and list numbers that get 2+ marks on one page (38 / 245 / 353 / 67 marks; 3 pages with doubles, math after `)` and `tanh`)
+- [x] Tie-breaker for numbers with several candidates on a page (strong / weak, keep when in doubt; marks 38 / 245 / 347 / 65)
+- [x] Remove the marks while reading (`pdf_reader.py`, the only place that still sees spans), then run the regression test again (38 / 246 / 347 / 65 removed, regression exact)
+- [ ] Huyen: why does the real code remove 1 more mark than the check script (246 vs 245)?
 - [x] Decide what to do with footnotes (move them to the end of their page)
 - [ ] Decide whether to drop Part divider pages (Dixon 210, 297; Géron 306)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
