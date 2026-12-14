@@ -2335,6 +2335,7 @@ The page's start then sits inside the word, right where the page break was in th
 
 **The join step is done.** Each book is now one text with paragraphs (`"\n\n"`), fenced code,
 footnotes next to their paragraph, and a start position for every page that has text.
+Chunking it is in `chunking.md`.
 
 ## What I'll do about it
 
@@ -2345,18 +2346,12 @@ footnotes next to their paragraph, and a start position for every page that has 
   but I haven't decided yet.
 - Keep the per-book facts (file, start, end, page offset, publisher, chapter level)
   in one settings file, so adding a book doesn't mean changing code.
-- Give every chunk its chapter and section title (cleaned up), for better citations
-  and better search.
 - Show printed page numbers in citations, since that's what a reader would look up.
 - Clean the text before splitting it: Unicode normalization, join words broken at
   line ends (see "Decision: the rule for line-end hyphens"), put lines back into paragraphs, tidy up spaces and
   odd bullets, remove headers/footers (one rule per publisher), handle footnotes.
 - Don't split page by page. Join all of a book's pages into one long text, but keep
   track of where each page starts, so every chunk still knows its page for citations.
-- Use chunks of about 300 words. Roughly 1 word ≈ 1.3 tokens, and the embedding model
-  I'm planning to use (bge-small) only reads 512 tokens, which is about 390 words.
-  Anything longer gets cut off without a warning. Every book has pages longer than that
-  (up to 633 words in Géron), so one page per chunk is out. 300 words is the safer choice.
 - Tables, images and math (Dixon): I'll leave them for now and come back to them later.
 
 ## Still to do

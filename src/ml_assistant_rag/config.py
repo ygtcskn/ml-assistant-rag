@@ -12,6 +12,7 @@ def find_project_root():
 PROJECT_ROOT = find_project_root()
 CONFIG_PATH = PROJECT_ROOT / "config" / "books.toml"
 BOOKS_DIR = PROJECT_ROOT / "data" / "books"
+PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 
 ##### Load book details from config: books.toml
 
