@@ -2153,6 +2153,131 @@ Every pair is counted once (607 / 495 / 799 / 533 = pages − 1).
 - Huyen 248 ends with `'4. Tool outputs'`, and 249 starts with `'Figure 5-16. tion hierarchy …'`,
   the odd caption from my to-do list.
 
+### Samples per pair, and footnotes that would cut a paragraph
+
+I changed `check_page_seams.py` to group the samples by pair (how the page ends → how the
+next one starts), and to count pages that **have footnotes and end in the middle of a
+paragraph** (`goes on` or `broken`). The table above stayed exactly the same.
+
+| | Chollet | Huyen | Géron | Dixon |
+|---|---|---|---|---|
+| Pages with footnotes | 34 | 195 | 253 | 58 |
+| …that end mid-paragraph | **18** | **36** | **95** | **39** |
+
+So **188 pages** would get their footnotes in the middle of a sentence if I put them right
+after the page text. That's more than half of the footnote pages in Chollet and Dixon.
+
+What the samples show:
+- **"goes on → small letter" is the same paragraph.** 11 of 12 samples carry straight on
+  (`'… all applications dependent on this prompt'` | `'will be automatically forced …'`,
+  `'… the cart’s horizontal'` | `'position (0.0 = center) …'`). The odd one is Dixon
+  `'(continued)'` | `'an additive noise. …'`: `(continued)` is a label at the bottom of the page.
+- **"broken → small letter":** all 3 Géron samples are the rest of the word (`'prefera‐'` |
+  `'ble'`, `'computa‐'` | `'tional'`). `'high-'` | `'level API'` is a real hyphen, and my
+  joining rule already keeps those.
+- **"goes on → other" is sometimes the same paragraph too:**
+  - It's the same sentence when the next page starts with a name: Huyen `'… both OpenAI and'` |
+    `'Azure APIs.'`, `'… used by the'` | `'RoleLLM AI judge …'`, and Géron `'… ParseFrom'` |
+    `'String() are not …'` (a code word cut with no hyphen).
+  - The sentence gets interrupted by figure text or a caption: Chollet `'… decoded to something'` |
+    `'Input image'`, Dixon `'6.1 shows the partial correlogram, the plot of the estimated'` |
+    `'Fig. 6.1 This plot shows the'`. The sentence goes on somewhere after the figure.
+  - It's not the same paragraph: figure labels then headings (`'(right)'` | `'Manifold
+    Learning'`), the end of the preface (`'—Aurélien Géron, June 17, 2019'` | `'APPENDIX A'`),
+    Dixon `'(continued)'` | `'Example 2.4'`, equation numbers `'(8.64)'` | `'[zt]i,m = σ('`,
+    Huyen examples (`'Label: (D)'` | `'A multiple-choice question …'`).
+- **"stop → small letter"** is mostly list items (`'c. Use grid search …'`, `'b. The estimated …'`)
+  and Dixon math after a `:` (`'… as follows:'` | `'p(s0, s1, …'`). One is a real continuation
+  after a colon: Géron `'… on the GPU:'` | `'this way the GPU will be …'`. Chollet's 8 are odd:
+  `'regularization.'` | `'a sequence-processing architecture.'`, where the next page starts
+  mid-sentence. Maybe the reading order jumps around a figure. Not checked.
+- **Chollet "goes on → code" (57)** ends with short bits like `'Optimization loop'`, `'Called at
+  the end of every epoch'`. They look like the notes Chollet prints beside listings. Not checked.
+- **"code → code" (37 / 4 / 24):** the samples only show `'```'` | `'```'`, so I still can't tell
+  one listing split in two from two listings. I'd need the code lines around the fences.
+- **"stop → other", "stop → code", "code → other"** all look like a real new paragraph (a new
+  sentence, a heading, a list item, code after `'… as follows:'`, a caption after code).
+
+### Decision: where footnotes go when joining pages
+
+I'm changing my earlier decision ("move footnotes to the end of their page") a little:
+
+- **A page that ends with a whole paragraph:** its footnotes go right after its text, as
+  before.
+- **A page whose last paragraph runs on to the next page:** its footnotes wait until that
+  paragraph has ended on the next page, and go right after it.
+
+This way no sentence gets cut by a footnote (188 pages would have been), and the footnotes
+still sit right next to the text that points to them.
+
+The join rule to go with it (my plan, not written yet):
+1. Page ends with a broken word → join the word (same hyphen rule as `join_broken_words`).
+2. Page ends with "goes on" and the next page starts with a small letter → same paragraph,
+   joined with a normal line break.
+3. Anything else → new paragraph (empty line).
+
+It misses continuations that start with a capital and sentences interrupted by a figure. I
+accept that: a missed join only splits one paragraph in two.
+
+### Code → code at a page break: one listing or two?
+
+`check_page_seams.py` now also prints, for 8 random code → code page breaks per book (all 4
+in Huyen), the 2 code lines before the break and the 2 after it, with their indentation.
+
+**All 20 look like one listing carrying on:**
+- Cut in the middle of a call or a list: Chollet `'model.compile('`, `'    optimizer="adam",'` |
+  `'    loss="sparse_categorical_crossentropy",'`; `'with open(dataset_path) as file:'`,
+  `'    for line in file:'` | `'        features = json.loads(line)'`; Géron
+  `'… input_shape=[3, 3, 64]),'` | `'    keras.layers.Conv2DTranspose(16, …'`.
+- Output cut in two: Géron `'<tf.Tensor: … numpy='` | `'array([[11., 12., 13.],'`, and model
+  summaries in Chollet (`'└───…'` | `' Total params: 1,986,177 …'`) and Géron (`'dense (Dense) …'` |
+  `'dense_1 (Dense) …'`).
+- Prompt examples in Huyen go on mid-list or mid-example (`'Task: "What was …"'`,
+  `'Plan: […]'` | `'Task: {USER INPUT}'`, `'Plan:'`).
+- A few could be two separate pieces (Géron `'def test_set_check(…)'` | `'def
+  split_train_test_by_id(…)'`, `'])'` | `'tied_decoder = …'`), but they're the same program, so
+  joining them does no harm.
+- Dixon has no code, so 0.
+
+So I'll add a 4th point to the join rule: **page ends with ```` ``` ```` and the next page starts
+with ```` ``` ```` → remove both fences** and the listing becomes one block again (37 / 4 / 24 / 0).
+For footnotes, this counts as "the last paragraph runs on", so they go after the listing ends.
+
+Not merged: Chollet's "goes on → code" (57), where the page ends with a short note like
+`'Optimization loop'` before the code. Those notes sit between the two halves, so the fences
+don't meet.
+
+### Step A: a plain join (`join_pages` in `text_cleaner.py`)
+
+`join_pages(pages)` puts every page's text, then its footnotes, into one long text, with an
+empty line (`PAGE_BREAK = "\n\n"`) between them. It also returns `starts`: one
+`(position, index, label)` per page, the character where that page begins. Pages with no
+text and no footnotes are skipped and get no start. No join rule yet: every page break is a
+paragraph break, and footnotes go right after their page.
+
+`scripts/check_join_pages.py` checks that every page's text really begins at its position
+(`text.startswith(page_text, position)`), that the positions only go up, and that no lines
+got lost.
+
+| Book | Pages | With a start | Characters | Lines (pages = joined) |
+|---|---|---|---|---|
+| Chollet | 608 | 608 | 1,260,649 | 24,058 |
+| Huyen | 496 | 492 | 996,532 | 13,795 |
+| Géron | 800 | 786 | 1,562,183 | 24,045 |
+| Dixon | 534 | 534 | 1,145,208 | 26,340 |
+
+- **Every page is found at its position, and the positions are in order**, in all four books.
+- **No lines lost:** the line counts are exactly text lines + footnote lines from before
+  (e.g. Chollet 23,990 + 68 = 24,058).
+- Huyen has 4 pages with nothing on them and Géron 14, so they get no start.
+- **The footnote problem shows up right away:** before Géron p. 399 (`'itself. Before we get
+  there, …'`) comes `'… the model recursively gathers losses from all of\nits layers.'`. From the
+  seam check, p. 398's text ends with `'… customize the training loop'`, so this has to be
+  p. 398's footnote, sitting in the middle of the sentence "customize the training loop
+  itself". This is what step B fixes.
+- Huyen p. 249 starts with the odd caption again (`'Figure 5-16. tion hierarchy …'`), right
+  after a list that ends `'4. Tool outputs'`.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -2235,7 +2360,12 @@ Every pair is counted once (607 / 495 / 799 / 533 = pages − 1).
 - [x] Géron: why are 15 broken words left after `clean_book` (0 before removing footers)? (all 17 in all books are words broken across two pages; before, they were glued onto the footer)
 - [ ] Join words broken across two pages (10 easy cases; 6 have footnotes in between, 1 a caption) (update: with footnotes in their own field, 16 of 17 have the rest of the word at the top of the next page; only Dixon 290 has a caption in between)
 - [x] Look at how pages end and the next ones start (`check_page_seams.py`: 120 / 65 / 179 / 158 paragraphs run over the page break, 37 / 4 / 24 / 0 code → code)
-- [ ] Decide where a page's footnotes go when its last paragraph runs on to the next page
+- [x] Samples per pair, and count footnote pages that end mid-paragraph (18 / 36 / 95 / 39; "goes on → small letter" is the same paragraph)
+- [x] Decide where a page's footnotes go when its last paragraph runs on to the next page (after that paragraph ends on the next page)
+- [x] Code → code at a page break: one listing split in two, or two listings? (all 20 samples: one listing → remove both fences when joining)
+- [x] Step A: join pages into one text with page starts (`join_pages`; every page found at its position, no lines lost)
+- [ ] Step B: the join rule (paragraphs and listings that run on, footnotes after the paragraph)
+- [ ] Step C: join the words broken across two pages
 - [x] Find what footnotes look like in each book (`check_footnotes.py`: O'Reilly at the top with `N `, Chollet `N\t ` shared with code notes, Dixon none found)
 - [ ] O'Reilly: where does the footnote block at the top of a page end?
 - [x] Look at font size and position of every line on one page (Géron 193): can they find footnotes? (yes on this page: footnotes 8.0, text 10.5, footer 9.0)

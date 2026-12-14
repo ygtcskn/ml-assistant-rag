@@ -10,6 +10,8 @@ ALL_HYPHENS = ("-",) + SOFT_HYPHENS
 
 PUNCTUATION = ".,;:!?()[]{}\"'“”‘’"
 
+PAGE_BREAK = "\n\n" # two space between pages.
+
 def normalize_unicode(text):
     """Turn special characters like the 'fi' ligature into normal letters."""
     return unicodedata.normalize("NFKC", text)
@@ -146,6 +148,23 @@ def clean_book(book):
     """Read and clean all content pages of one book. Returns a list of {index, label, text, footnotes}."""
     return clean_pages(read_pages(book), book["publisher"])
 
+def join_pages(pages):
+    """Join a book's cleaned pages into one text.
+
+    Returns (text, starts). starts has one (position, index, label) perp age:
+    the character position where that page begins in the text.
+    """
+    text = ""
+    starts = []
+    for page in pages:
+        pieces = [piece for piece in (page["text"], page["footnotes"]) if piece.strip()]
+        if not pieces:
+            continue
+        if text:
+            text += PAGE_BREAK
+        starts.append((len(text), page["index"], page["label"]))
+        text += PAGE_BREAK.join(pieces)
+    return text, starts
 
 if __name__ == "__main__":
     for book in load_books():
