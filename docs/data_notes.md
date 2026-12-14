@@ -2099,6 +2099,60 @@ Run after the change:
 **For the "join pages" step:** a listing that runs over a page break is now two fenced blocks
 (Géron p. 392 starts inside one). Not a problem for search, but worth knowing.
 
+## Joining pages
+
+Next I want one long text per book instead of a list of pages, and I still need to know
+where each page starts (for citations). Before writing that, I looked at what happens where
+one page meets the next.
+
+### What the page breaks look like (`check_page_seams.py`)
+
+`scripts/check_page_seams.py` runs `clean_book` and looks at every pair of neighbouring
+pages: the last line of the first page and the first line of the next. Pairs where one page
+has no text are only counted.
+
+How a page ends: **broken** (`is_broken`, a word cut at the line end), **code** (the line is
+```` ``` ````), **stop** (ends with `.` `?` `!` `:`), **goes on** (anything else).
+How the next page starts: **code** (```` ``` ````), **small letter**, **other**.
+
+| Page ends → next starts | Chollet | Huyen | Géron | Dixon |
+|---|---|---|---|---|
+| stop → other | 206 | 383 | 346 | 221 |
+| goes on → small letter | **120** | **65** | **179** | **158** |
+| goes on → other | 111 | 26 | 78 | 135 |
+| goes on → code | 57 | 0 | 0 | 0 |
+| stop → code | 46 | 4 | 63 | 0 |
+| code → code | **37** | **4** | **24** | 0 |
+| code → other | 21 | 5 | 65 | 0 |
+| stop → small letter | 8 | 0 | 2 | 18 |
+| code → small letter | 1 | 0 | 0 | 0 |
+| broken → small letter | 0 | 1 | 15 | 0 |
+| broken → other | 0 | 0 | 0 | 1 |
+| next to an empty page | 0 | 7 | 27 | 0 |
+
+Every pair is counted once (607 / 495 / 799 / 533 = pages − 1).
+
+- **The 17 broken words are all there** (0 / 1 / 15 / 1), and 16 of them now have the rest of
+  the word right at the top of the next page: `'… Python is still popu‐'` | `'lar, but …'`,
+  `'… When sam‐'` | `'pling is performed …'`. Géron 192 used to have a footnote in between;
+  now that footnotes have their own field, it doesn't. Only Dixon 290 still has something in
+  between: `'… a continuously-'` | `'Fig. 9.1 The causality diagram …'` (a caption).
+- **Many paragraphs run over the page break:** "goes on → small letter" is 120 / 65 / 179 /
+  158, about 13–30% of the page breaks per book. Samples: `'… Moreover, the noise had to be'`
+  | `'able to flow through the network …'`, `'… such as gradients and activations,'` | `'are
+  kept in lower precision.'`. So **putting a page's footnotes right after its text would cut
+  these paragraphs in two** on pages that have footnotes.
+- **"goes on → other" is a mixed bag:** table and figure bits (Huyen `'> 1250'` | `'Criteria'`,
+  Dixon `'(9.56)'` | `'1.0'`), Dixon equation numbers like `'(5.5)'` at the page end, and
+  Chollet `'the updated non-trainable weights'` | `'You would use it like this:'`. Not
+  looked at closely yet.
+- **Code meets code at 37 / 4 / 24 page breaks.** Those are probably listings split by the
+  page break, but two separate listings could also meet there. Not checked.
+- **Chollet "goes on → code" (57):** the samples end with short bits like `'computation'` and
+  `'or right of label'` before a code block. Not checked what those are (figure text?).
+- Huyen 248 ends with `'4. Tool outputs'`, and 249 starts with `'Figure 5-16. tion hierarchy …'`,
+  the odd caption from my to-do list.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -2179,7 +2233,9 @@ Run after the change:
 - [ ] Huyen p. 59: why is one line 240 characters long?
 - [x] Put the cleaning steps together in order: NFKC → headers/footers → count words → join broken words (`clean_book`)
 - [x] Géron: why are 15 broken words left after `clean_book` (0 before removing footers)? (all 17 in all books are words broken across two pages; before, they were glued onto the footer)
-- [ ] Join words broken across two pages (10 easy cases; 6 have footnotes in between, 1 a caption)
+- [ ] Join words broken across two pages (10 easy cases; 6 have footnotes in between, 1 a caption) (update: with footnotes in their own field, 16 of 17 have the rest of the word at the top of the next page; only Dixon 290 has a caption in between)
+- [x] Look at how pages end and the next ones start (`check_page_seams.py`: 120 / 65 / 179 / 158 paragraphs run over the page break, 37 / 4 / 24 / 0 code → code)
+- [ ] Decide where a page's footnotes go when its last paragraph runs on to the next page
 - [x] Find what footnotes look like in each book (`check_footnotes.py`: O'Reilly at the top with `N `, Chollet `N\t ` shared with code notes, Dixon none found)
 - [ ] O'Reilly: where does the footnote block at the top of a page end?
 - [x] Look at font size and position of every line on one page (Géron 193): can they find footnotes? (yes on this page: footnotes 8.0, text 10.5, footer 9.0)
