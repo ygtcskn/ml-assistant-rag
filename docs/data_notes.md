@@ -2309,6 +2309,33 @@ got lost.
   Before we get there, …'`. One paragraph, and p. 398's footnote now comes after it.
 - The broken words are only on neighbouring lines now (`'popu‐'` / `'lar, but …'`). Step C joins them.
 
+### Step C: words broken across pages (`join_pages`)
+
+When a paragraph runs on and the page's last line ends with a broken word (`is_broken`),
+`join_pages` glues the two halves together with no line break, using the same hyphen rule as
+`join_broken_words`: a soft hyphen (`‐`, `\xad`) is always removed, a plain `-` only if the book
+writes the joined word more often (`should_join`, with word counts from the cleaned pages).
+The page's start then sits inside the word, right where the page break was in the book.
+
+| Book | Words joined | Lines (expected = joined) | Broken words left | Characters |
+|---|---|---|---|---|
+| Chollet | 0 | 23,984 | 0 | 1,260,196 |
+| Huyen | 1 | 13,786 | 0 | 996,428 (−2) |
+| Géron | 15 | 23,982 | 0 | 1,561,744 (−29) |
+| Dixon | 0 | 26,340 | 1 | 1,145,050 |
+
+- **All 16 joins look right:** `'… still popu'` | `'lar, but …'`, `'(see Chap'` | `'ter 10)'`, `'When sam'` |
+  `'pling is performed …'`, `'a SavedMo'` | `'del, you can …'`, `'computa'` | `'tional cost'`.
+- **The real hyphen stays:** `'… simple high-'` | `'level API …'` → `high-level`.
+- **The characters add up:** a soft hyphen join removes the hyphen and the `"\n"` (−2), a kept
+  `-` only the `"\n"` (−1). Géron: 14 × 2 + 1 = 29.
+- **The only broken word left in all four books** is Dixon's `'… a continuously-'`, where a
+  caption (`'Fig. 9.1 …'`) sits between the halves. I'm leaving that one.
+- Page breaks, starts, `wrong = []` and the order are all the same as in step B.
+
+**The join step is done.** Each book is now one text with paragraphs (`"\n\n"`), fenced code,
+footnotes next to their paragraph, and a start position for every page that has text.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -2389,14 +2416,14 @@ got lost.
 - [ ] Huyen p. 59: why is one line 240 characters long?
 - [x] Put the cleaning steps together in order: NFKC → headers/footers → count words → join broken words (`clean_book`)
 - [x] Géron: why are 15 broken words left after `clean_book` (0 before removing footers)? (all 17 in all books are words broken across two pages; before, they were glued onto the footer)
-- [ ] Join words broken across two pages (10 easy cases; 6 have footnotes in between, 1 a caption) (update: with footnotes in their own field, 16 of 17 have the rest of the word at the top of the next page; only Dixon 290 has a caption in between)
+- [x] Join words broken across two pages (10 easy cases; 6 have footnotes in between, 1 a caption) (done in step C below; update: with footnotes in their own field, 16 of 17 have the rest of the word at the top of the next page; only Dixon 290 has a caption in between)
 - [x] Look at how pages end and the next ones start (`check_page_seams.py`: 120 / 65 / 179 / 158 paragraphs run over the page break, 37 / 4 / 24 / 0 code → code)
 - [x] Samples per pair, and count footnote pages that end mid-paragraph (18 / 36 / 95 / 39; "goes on → small letter" is the same paragraph)
 - [x] Decide where a page's footnotes go when its last paragraph runs on to the next page (after that paragraph ends on the next page)
 - [x] Code → code at a page break: one listing split in two, or two listings? (all 20 samples: one listing → remove both fences when joining)
 - [x] Step A: join pages into one text with page starts (`join_pages`; every page found at its position, no lines lost)
 - [x] Step B: the join rule (paragraphs and listings that run on, footnotes after the paragraph) (120 / 66 / 194 / 158 paragraphs, 37 / 4 / 24 / 0 listings, all as predicted)
-- [ ] Step C: join the words broken across two pages
+- [x] Step C: join the words broken across two pages (16 joined, only Dixon's caption case left)
 - [x] Find what footnotes look like in each book (`check_footnotes.py`: O'Reilly at the top with `N `, Chollet `N\t ` shared with code notes, Dixon none found)
 - [ ] O'Reilly: where does the footnote block at the top of a page end?
 - [x] Look at font size and position of every line on one page (Géron 193): can they find footnotes? (yes on this page: footnotes 8.0, text 10.5, footer 9.0)

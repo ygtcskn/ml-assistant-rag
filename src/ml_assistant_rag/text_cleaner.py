@@ -157,6 +157,7 @@ def join_pages(pages):
     footnotes go after its last paragraph has ended (on the next page, if it runs on).
     Returns (text, starts). starts has one (position, index, label) per page.
     """
+    words = count_words([p["text"] for p in pages] + [p["footnotes"] for p in pages])
     text = ""
     starts = []
     waiting = []    # footnotes that wait for their paragraph to end
@@ -173,9 +174,15 @@ def join_pages(pages):
             text = text.removesuffix("\n" + FENCE) + "\n"   # drop the closing fence
             head = head.removeprefix(FENCE + "\n")          # drop the opening fence
         elif seam == "same paragraph":
-            text += "\n"
+            last_line = text.rsplit("\n", 1)[-1]
+            if is_broken(last_line):
+                if text[-1] in SOFT_HYPHENS or should_join(last_line[:-1], head, words):
+                    text = text[:-1]
+                head = head.lstrip()
+            else:
+                text += "\n"
         else:
-            text = add_notes(text, waiting)   # the paragraph before has ended
+            text = add_notes(text, waiting)
             waiting = []
             if text:
                 text += PAGE_BREAK
