@@ -34,10 +34,96 @@ sentence or a listing. A paragraph that's too long on its own will need to be sp
 the baseline, section titles on each chunk, small-to-big, contextual chunks, and maybe
 semantic chunking. Comparing them is part of the point of this project.
 
+## The paragraphs of the joined text (`check_joined_paragraphs.py`)
+
+Packing works with whole paragraphs, so a paragraph over 300 words is the one problem case.
+Per page there were only 0 / 0 / 2 / 0, but joining pages made some paragraphs longer.
+`scripts/check_joined_paragraphs.py` loads each saved book (`load_joined_book`), splits it at
+the empty lines, finds each paragraph's page with `bisect` on the page starts (the last page
+that starts at or before the paragraph), and counts words.
+
+| Book | Paragraphs | Median words | Longest | Over 300 |
+|---|---|---|---|---|
+| Chollet | 6,480 | 16 | 253 | 0 |
+| Huyen | 3,826 | 37 | 204 | 0 |
+| Géron | 6,275 | 23 | 373 | **3** |
+| Dixon | 4,814 | 25 | 299 | 0 |
+
+- **Only 3 paragraphs in all four books are over 300 words, all in Géron, all prose:**
+  p. 32 (373, `'In some cases, it’s easy to get a large amount of data for t…'`), p. 520 (314,
+  `'In Chapter 14, we saw that a 2D convolutional layer works by…'`), p. 559 (334, `'To
+  understand how a Multi-Head Attention layer works, we mus…'`). Splitting those at sentence
+  ends will do. **No code listing is over 300**, so I don't need a rule for splitting code.
+- Joining pages made some paragraphs longer (Huyen's longest 182 → 204, Géron 2 → 3 over 300),
+  but not by much.
+- **The counts make sense:** per-page paragraphs minus the joined page breaks, plus one
+  paragraph per page with footnotes. Huyen 3,701 − 70 + 195 = 3,826, Géron 6,240 − 218 + 253 =
+  6,275, Dixon 4,914 − 158 + 58 = 4,814. Chollet comes out 1 higher than that (6,602 − 157 + 34
+  = 6,479, I got 6,480). Not checked why.
+- **Paragraphs are small** (median 16–37 words), so most chunks will be several paragraphs
+  packed together.
+
+## Decision: no overlap in version 1
+
+Overlap (repeating the end of one chunk at the start of the next) helps when a cut falls in
+the middle of a sentence, or when a chunk starts with "This approach…" and loses what it refers
+to. Packing only cuts between paragraphs, so the first problem almost never happens. The second
+can. Overlap costs more chunks, repeated text when neighbouring chunks are both retrieved, and
+less room for new text under the 300-word cap. Published comparisons are mixed.
+
+**Version 1 has no overlap.** It's the simpler baseline. **I might add it later** as an
+experiment: start each chunk with the last paragraph of the chunk before, if that paragraph is
+short (e.g. 50 words or less), and compare with and without in my evals.
+
+## Paragraph packing (`chunk_book` in `chunker.py`)
+
+`src/ml_assistant_rag/chunker.py`:
+- `pieces_of(text)` cuts the book text at the empty lines into `(start, end)` positions. A
+  paragraph over 300 words is cut at sentence ends instead (`sentence_spans`, the regex
+  `(?<=[.?!])\s+`).
+- `chunk_book(text, starts)` packs pieces into a chunk until the next one would go over
+  `MAX_WORDS = 300`, then starts a new chunk.
+- A chunk is one slice of the book text, `text[start:end]`, so it keeps the `"\n\n"` between
+  its paragraphs and nothing has to be glued back. Each chunk is
+  `{text, start, end, words, first_page, last_page}`. The pages come from `page_at` (`bisect`
+  on the page starts), and `last_page` is the page of the chunk's last character.
+
+`scripts/check_chunks.py` loads the saved books, chunks them and checks the result:
+
+| Book | Chunks | Median words | Smallest | Largest | Under 100 | Over a page break |
+|---|---|---|---|---|---|---|
+| Chollet | 698 | 279 | 102 | 300 | 0 | 507 (73%) |
+| Huyen | 587 | 276 | 144 | 300 | 0 | 410 (70%) |
+| Géron | 956 | 270 | 37 | 300 | 3 | 677 (71%) |
+| Dixon | 747 | 271 | 57 | 300 | 5 | 461 (62%) |
+
+- **2,988 chunks in all**, none over 300 words.
+- **Nothing lost:** in every book the chunks are in order, only spaces/empty lines sit between
+  them, and the words in all chunks add up to exactly the words in the book.
+- **Chunks are full:** median 270–279 words, close to the 300 cap, because most paragraphs are
+  small.
+- **Most chunks run over a page break** (62–73%). That makes sense: a chunk is about as long
+  as a page, so it usually crosses one. Those get cited as two pages, e.g. "pp. 365–366".
+- **8 small chunks (under 100 words)**, in Géron (smallest 37) and Dixon (smallest 57). Not
+  checked what they are (maybe the last chunk of the book, or one closed early before a big
+  paragraph).
+- Samples look right. They also show things I already know about:
+  - A chunk can start in the middle of a list (Chollet `'¡ Given an incomplete sentence, …'`),
+    so the sentence that introduces the list is in the chunk before. That's the case overlap
+    would help with.
+  - A chunk can run from one section into the next (Géron `'… Figure 8-10. Swiss roll …'` then
+    the heading `'Selecting a Kernel and Tuning Hyperparameters'`). That's for when I add
+    section titles.
+  - Dixon's math is still messy (`'… f ∼MGP(μ, k′, \x06) …'`), as decided.
+
 ## Still to do
 
 - [x] Decide the chunking method for version 1 (paragraph packing, ~300 words)
-- [ ] Look at the paragraphs of the joined text: how many are over 300 words now?
-- [ ] Chunk by paragraph packing, with the page of each chunk
+- [x] Look at the paragraphs of the joined text: how many are over 300 words now? (0 / 0 / 3 / 0, all Géron prose)
+- [x] Chunk by paragraph packing, with the page of each chunk (2,988 chunks, nothing lost, none over 300)
+- [ ] Look at the 8 chunks under 100 words (Géron 3, Dixon 5)
+- [ ] Save the chunks to `data/processed/`
 - [ ] Give every chunk its chapter and section title
+- [x] Decide on overlap for version 1 (none for now)
 - [ ] Later: compare with other chunking methods in evals (fixed size baseline, section titles, small-to-big, contextual, semantic)
+- [ ] Later: try paragraph overlap (the last paragraph of the chunk before, if 50 words or less) and compare in evals

@@ -2353,6 +2353,11 @@ Chunking it is in `chunking.md`.
 - Don't split page by page. Join all of a book's pages into one long text, but keep
   track of where each page starts, so every chunk still knows its page for citations.
 - Tables, images and math (Dixon): I'll leave them for now and come back to them later.
+- **Math, decided again before chunking:** I keep it as it is for version 1. Most questions
+  will be about ideas, which live in the prose around the formulas. I'll test it later: measure
+  how much math each book has (e.g. lines in a math font), and put some formula questions in
+  my evals. If those fail, I'll try a fix: cleaning out control characters, math OCR to LaTeX
+  (Marker, Nougat, MinerU), only on the math spots, or a vision LLM on math-heavy pages.
 
 ## Still to do
 
@@ -2419,6 +2424,8 @@ Chunking it is in `chunking.md`.
 - [x] Step A: join pages into one text with page starts (`join_pages`; every page found at its position, no lines lost)
 - [x] Step B: the join rule (paragraphs and listings that run on, footnotes after the paragraph) (120 / 66 / 194 / 158 paragraphs, 37 / 4 / 24 / 0 listings, all as predicted)
 - [x] Step C: join the words broken across two pages (16 joined, only Dixon's caption case left)
+- [x] Save the joined books to `data/processed/` (`processed_books.py`: `.txt` + `.pages.json` per book; first run said False because of 2 typos, fixed and saved again)
+- [ ] Later: measure how much math each book has, and test formula questions in evals (math kept as it is for version 1)
 - [x] Find what footnotes look like in each book (`check_footnotes.py`: O'Reilly at the top with `N `, Chollet `N\t ` shared with code notes, Dixon none found)
 - [ ] O'Reilly: where does the footnote block at the top of a page end?
 - [x] Look at font size and position of every line on one page (Géron 193): can they find footnotes? (yes on this page: footnotes 8.0, text 10.5, footer 9.0)
