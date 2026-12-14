@@ -11,6 +11,8 @@ ALL_HYPHENS = ("-",) + SOFT_HYPHENS
 PUNCTUATION = ".,;:!?()[]{}\"'“”‘’"
 
 PAGE_BREAK = "\n\n" # two space between pages.
+SENTENCE_ENDS = (".", "!", "?", ":")
+FENCE = "```"
 
 def normalize_unicode(text):
     """Turn special characters like the 'fi' ligature into normal letters."""
@@ -151,20 +153,66 @@ def clean_book(book):
 def join_pages(pages):
     """Join a book's cleaned pages into one text.
 
-    Returns (text, starts). starts has one (position, index, label) perp age:
-    the character position where that page begins in the text.
+    Paragraphs and code listings that run over a page break are joined. A page's
+    footnotes go after its last paragraph has ended (on the next page, if it runs on).
+    Returns (text, starts). starts has one (position, index, label) per page.
     """
     text = ""
     starts = []
+    waiting = []    # footnotes that wait for their paragraph to end
+    previous = ""   # the text of the page before
     for page in pages:
-        pieces = [piece for piece in (page["text"], page["footnotes"]) if piece.strip()]
-        if not pieces:
-            continue
-        if text:
-            text += PAGE_BREAK
+        if not page["text"].strip() and not page["footnotes"].strip():
+            previous = ""
+            continue  # nothing on this page, so it gets no start
+
+        seam = page_seam(previous, page["text"])
+        head, _, rest = page["text"].partition(PAGE_BREAK)  # first paragraph, and the rest
+
+        if seam == "same listing":
+            text = text.removesuffix("\n" + FENCE) + "\n"   # drop the closing fence
+            head = head.removeprefix(FENCE + "\n")          # drop the opening fence
+        elif seam == "same paragraph":
+            text += "\n"
+        else:
+            text = add_notes(text, waiting)   # the paragraph before has ended
+            waiting = []
+            if text:
+                text += PAGE_BREAK
+
         starts.append((len(text), page["index"], page["label"]))
-        text += PAGE_BREAK.join(pieces)
-    return text, starts
+        text += head
+        if rest:  # the first paragraph ended on this page
+            text = add_notes(text, waiting)
+            waiting = []
+            text += PAGE_BREAK + rest
+        if page["footnotes"].strip():
+            waiting.append(page["footnotes"])
+        previous = page["text"]
+
+    return add_notes(text, waiting), starts
+
+def page_seam(before, after):
+    """How does a page go on from the page before it?
+    'same listing', 'same paragraph', or 'new paragraph'."""
+    before_lines = [line.strip() for line in before.split("\n") if line.strip()]
+    after_lines = [line.strip() for line in after.split("\n") if line.strip()]
+    if not before_lines or not after_lines:
+        return "new paragraph"
+    last, first = before_lines[-1], after_lines[0]
+    if last == FENCE and first == FENCE:
+        return "same listing"
+    if last != FENCE and not last.endswith(SENTENCE_ENDS) and first[:1].islower():
+        return "same paragraph"
+    return "new paragraph"
+
+
+def add_notes(text, notes):
+    """Put footnotes after the text, each with and empty line before it."""
+    for note in notes:
+        text += PAGE_BREAK + note
+    return text
+
 
 if __name__ == "__main__":
     for book in load_books():

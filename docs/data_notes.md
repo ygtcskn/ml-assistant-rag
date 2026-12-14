@@ -2278,6 +2278,37 @@ got lost.
 - Huyen p. 249 starts with the odd caption again (`'Figure 5-16. tion hierarchy …'`), right
   after a list that ends `'4. Tool outputs'`.
 
+### Step B: the join rule (`page_seam` and `join_pages` in `text_cleaner.py`)
+
+- `page_seam(before, after)` is the join rule: **same listing** (page ends with ```` ``` ```` and
+  the next starts with ```` ``` ````), **same paragraph** (page doesn't end with a fence or `. ? ! :`,
+  and the next starts with a small letter; this includes the broken words), or **new
+  paragraph**.
+- `join_pages` now keeps each page's footnotes **waiting** until the paragraph they belong to
+  has ended. New paragraph → the footnotes go in before the empty line. Same paragraph or
+  listing → the page break becomes a plain `"\n"` (listings also lose their two fences), and
+  the footnotes go in after the first paragraph of the next page.
+- `check_join_pages.py` now checks that each page's **first paragraph** sits at its position
+  (without its opening fence for a joined listing), counts the page breaks with `page_seam`,
+  and expects 2 fewer lines per joined listing.
+
+| Book | Same paragraph | Same listing | New paragraph | Lines (expected = joined) | Characters |
+|---|---|---|---|---|---|
+| Chollet | 120 | 37 | 450 | 23,984 | 1,260,196 (−453) |
+| Huyen | 66 | 4 | 425 | 13,787 | 996,430 (−102) |
+| Géron | 194 | 24 | 581 | 23,997 | 1,561,773 (−410) |
+| Dixon | 158 | 0 | 375 | 26,340 | 1,145,050 (−158) |
+
+- **Everything is exactly as predicted:** same paragraph = "goes on" + "broken" → small letter
+  from the seam check (Huyen 65 + 1, Géron 179 + 15), same listing = code → code, and the
+  three kinds add up to pages − 1.
+- **The characters add up too:** each joined paragraph swaps `"\n\n"` for `"\n"` (−1), each
+  joined listing swaps `"\n```\n\n```\n"` (10) for `"\n"` (−9). Chollet: 120 + 37 × 9 = 453.
+- Every page is still found at its position, and the starts are the same (608 / 492 / 786 / 534).
+- **Géron p. 399 is fixed:** `'… you may need to customize the training loop\n'` | `'itself.
+  Before we get there, …'`. One paragraph, and p. 398's footnote now comes after it.
+- The broken words are only on neighbouring lines now (`'popu‐'` / `'lar, but …'`). Step C joins them.
+
 ## What I'll do about it
 
 - Only read the real content pages of each book (start and end index per book, see
@@ -2364,7 +2395,7 @@ got lost.
 - [x] Decide where a page's footnotes go when its last paragraph runs on to the next page (after that paragraph ends on the next page)
 - [x] Code → code at a page break: one listing split in two, or two listings? (all 20 samples: one listing → remove both fences when joining)
 - [x] Step A: join pages into one text with page starts (`join_pages`; every page found at its position, no lines lost)
-- [ ] Step B: the join rule (paragraphs and listings that run on, footnotes after the paragraph)
+- [x] Step B: the join rule (paragraphs and listings that run on, footnotes after the paragraph) (120 / 66 / 194 / 158 paragraphs, 37 / 4 / 24 / 0 listings, all as predicted)
 - [ ] Step C: join the words broken across two pages
 - [x] Find what footnotes look like in each book (`check_footnotes.py`: O'Reilly at the top with `N `, Chollet `N\t ` shared with code notes, Dixon none found)
 - [ ] O'Reilly: where does the footnote block at the top of a page end?
