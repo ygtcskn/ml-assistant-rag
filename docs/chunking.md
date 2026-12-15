@@ -116,13 +116,32 @@ short (e.g. 50 words or less), and compare with and without in my evals.
     section titles.
   - Dixon's math is still messy (`'… f ∼MGP(μ, k′, \x06) …'`), as decided.
 
+## Saving the chunks (`save_chunks` in `processed_books.py`)
+
+Each book's chunks go to `data/processed/<book>.chunks.jsonl` (git-ignored, like the rest of
+`data/`). JSON Lines: one chunk per line, each line a JSON object. Every chunk gets two more
+fields:
+- `id`: the book name plus a 4-digit number, e.g. `huyen_ai-engineering_1e-0042`. The
+  embedding store and my evals will point to chunks by this id.
+- `book`: the book's file name without `.pdf`. Title and author can be looked up in
+  `books.toml` from it.
+
+`load_chunks(book)` reads them back. `uv run python -m ml_assistant_rag.processed_books` now
+builds everything in one go: clean, join, save the text, chunk, save the chunks, and read both
+back to check.
+
+Result: **698 / 587 / 956 / 747 chunks saved, and read back exactly the same** in all four
+books (every chunk minus `id` and `book` equals what `chunk_book` made). The joined text and
+page starts still read back the same too. The first chunks are pages 1–2 (Chollet, Huyen),
+1–1 (Géron) and 3–3 (Dixon, whose first content page is labelled 3).
+
 ## Still to do
 
 - [x] Decide the chunking method for version 1 (paragraph packing, ~300 words)
 - [x] Look at the paragraphs of the joined text: how many are over 300 words now? (0 / 0 / 3 / 0, all Géron prose)
 - [x] Chunk by paragraph packing, with the page of each chunk (2,988 chunks, nothing lost, none over 300)
 - [ ] Look at the 8 chunks under 100 words (Géron 3, Dixon 5)
-- [ ] Save the chunks to `data/processed/`
+- [x] Save the chunks to `data/processed/` (`.chunks.jsonl` per book, with `id` and `book`; read back the same)
 - [ ] Give every chunk its chapter and section title
 - [x] Decide on overlap for version 1 (none for now)
 - [ ] Later: compare with other chunking methods in evals (fixed size baseline, section titles, small-to-big, contextual, semantic)
