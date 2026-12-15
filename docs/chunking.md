@@ -135,14 +135,130 @@ books (every chunk minus `id` and `book` equals what `chunk_book` made). The joi
 page starts still read back the same too. The first chunks are pages 1–2 (Chollet, Huyen),
 1–1 (Géron) and 3–3 (Dixon, whose first content page is labelled 3).
 
+## Chunk quality review (2026-12-15)
+
+> GPT ASTRA = "Keep the 2,988 chunks as the baseline. Once you have retrieval scores, try packing by token count first, then test keeping headings and code examples with their explanations."
+
+### What fits in the embedding model?
+
+I counted the tokens in each saved chunk with the `BAAI/bge-small-en-v1.5` tokenizer,
+including special tokens, with truncation off. The inputs were just the chunk texts.
+
+| Book | Chunks | Median tokens | Most tokens | Over 512 tokens |
+|---|---:|---:|---:|---:|
+| Chollet | 698 | 409 | 961 | 190 (27.2%) |
+| Huyen | 587 | 367 | 598 | 8 (1.4%) |
+| Géron | 956 | 387 | 1,197 | 147 (15.4%) |
+| Dixon | 747 | 392 | 718 | 59 (7.9%) |
+| **Total** | **2,988** | **384** | **1,197** | **404 (13.5%)** |
+
+The 300-word cap kept every word in the saved text, but a 512-token cutoff would leave
+37,205 content tokens out of the embeddings. **341 of 822 chunks with fenced blocks**
+exceed the limit, compared with 63 of 2,166 without them. In 171 chunks the cutoff falls
+inside the content of a block. Chollet 0139 packs seven listings into 298 words (961 tokens).
+The cutoff falls in listing 4.20, before the example of retraining the model.
+
+### What gets separated?
+
+Only 4 of the 2,984 boundaries fell inside paragraphs, all at sentence ends. Every chunk
+had balanced code fences. A review of 48 sampled boundaries and checks across all four
+books still found places where retrieving one chunk could leave out important context.
+
+- **Headings.** Of 1,248 headings matched to PDF bookmarks by title and page, 309 ended
+  a chunk. Géron 0103 ends with “Precision/Recall Trade-off” and 0104 opens by referring
+  to “this trade-off” without the heading.
+- **Code.** At 94 boundaries a colon ends one chunk and a fenced block starts the next.
+  In 21 Chollet examples the listing title and code are separated. Géron 0631, the
+  shortest chunk (37 words), contains a complete masking example. Its introduction is
+  in 0630 and its results are in 0632.
+- **Lists.** Huyen 0321 gives the reciprocal rank fusion formula and defines two terms.
+  The explanation of `k` starts 0322.
+- **Citations and extraction.** In 21 cases a moved footnote starts in a chunk whose
+  page range excludes its source page (e.g. Huyen 0033 cites p. 29 for a note from p. 28).
+  Also, 319 Dixon chunks contain unusual control characters. Check the original equations
+  when evaluating math questions, especially Dixon 0522.
+
+### Experiment to repeat after the baseline
+
+An in-memory trial packed whole paragraphs up to 510 content tokens plus 2 special tokens.
+Only four paragraphs needed splitting, all fenced blocks. Splitting those at line boundaries
+and closing and reopening the fences gave **2,628 chunks** (665 / 458 / 860 / 645).
+All fit in 512 tokens and retained the original words in order. The saved files stayed
+unchanged. Whether retrieval improves is still open.
+
+Compare Hit@5 and MRR on the same questions with the same model. Match answers by book
+and supporting passage because chunk IDs change. Then try keeping headings and listing
+titles with the text that follows. Count any added titles in the 512-token budget.
+
+## Decision: chunking version 2 (2026-12-15)
+
+The token count showed that 404 of my 2,988 chunks (14%) are over bge-small's 512 tokens (see
+`embeddings.md`), so the end of those chunks would never be embedded. I'm changing the chunker:
+
+1. **512 tokens instead of 300 words.** The packer counts bge-small tokens (`[CLS]` and `[SEP]`
+   included). A paragraph that's too long on its own gets split: prose at sentence ends, code at
+   line breaks. A code block that gets split keeps its fences on both parts, and the added
+   fences count toward the 512.
+2. **Chapter and section on every chunk**, from the PDF bookmarks (chapter level per book in
+   `books.toml`, section = the level below). Titles cleaned up (tabs, trailing spaces, Dixon's
+   LaTeX quotes).
+3. **A heading stays with the paragraphs after it.** A chunk never ends with a heading.
+4. **A listing title stays with its code** (Chollet `'Listing 2.1  Loading the MNIST dataset in
+   Keras'` + the code block below it).
+
+Packing by tokens also fits the two Qwen3 models (they read much longer texts), so all three
+embedding models get the same chunks. The 2,988 word-based chunks can stay as a baseline to
+compare against in the evals.
+
+### Step 1: packing by 512 tokens (`chunker.py`)
+
+- `MAX_WORDS = 300` is replaced by `MAX_TOKENS = 512`. `token_count` uses bge-small's
+  tokenizer (`[CLS]` and `[SEP]` included). The packer asks: "how many tokens would the whole
+  chunk text have if I add this piece?" and counts the real text, because tokens don't simply
+  add up piece by piece.
+- Pieces are now `(start, end, in_code)`. A paragraph over 512 tokens is split: prose at sentence
+  ends, a code block at line breaks (`line_spans`: the first line keeps the opening fence, the
+  last keeps the closing fence).
+- `chunk_text` adds a fence when a chunk starts or ends inside a split code block, so every
+  chunk's code is still a proper block. The added fences count toward the 512.
+- Each chunk has a new `tokens` field. `words` is still counted on the book slice, so the
+  "every word kept" check works.
+- The word-based version is in git (commit `4bb5f41`).
+
+| Book | Chunks (before) | Median tokens | Largest | Median words (before) | Under 100 words | Over a page break | With added fences |
+|---|---|---|---|---|---|---|---|
+| Chollet | 665 (698) | 478 | 512 | 284 (279) | 4 | 514 (77%) | 2 |
+| Huyen | 458 (587) | 475 | 512 | 351 (276) | 0 | 389 (85%) | 0 |
+| Géron | 859 (956) | 469 | 512 | 293 (270) | 14 | 670 (78%) | 6 |
+| Dixon | 645 (747) | 471 | 512 | 308 (271) | 1 | 455 (71%) | 0 |
+
+- **2,627 chunks, none over 512 tokens** (`check_chunks.py` and `count_chunk_tokens.py` agree).
+  The review's trial got 2,628, so mine is almost the same.
+- **Nothing lost:** in order, only spaces between chunks, every word kept, in all four books.
+  No chunk has an odd number of fences.
+- **Fewer, fuller chunks:** median 469–478 tokens. Prose chunks now hold more words (Huyen 276 →
+  351), while code- and math-heavy ones hold fewer.
+- **Only 8 chunks got added fences** (Chollet 2, Géron 6), so only a few code blocks were too
+  long on their own and had to be split at line breaks.
+- **More small chunks by words** (Géron 3 → 14, smallest 37; Chollet 4, smallest 21). Not checked
+  yet. Some may be code, which has few words but many tokens (a Géron sample: 170 words, 465
+  tokens, mostly a `>>>` session).
+- The token example shows why code is expensive: a fence is 3 tokens (`` ` `` `` ` `` `` ` ``), and
+  so is `>>>` (`>` `>` `>`).
+
 ## Still to do
 
 - [x] Decide the chunking method for version 1 (paragraph packing, ~300 words)
 - [x] Look at the paragraphs of the joined text: how many are over 300 words now? (0 / 0 / 3 / 0, all Géron prose)
 - [x] Chunk by paragraph packing, with the page of each chunk (2,988 chunks, nothing lost, none over 300)
-- [ ] Look at the 8 chunks under 100 words (Géron 3, Dixon 5)
 - [x] Save the chunks to `data/processed/` (`.chunks.jsonl` per book, with `id` and `book`; read back the same)
 - [ ] Give every chunk its chapter and section title
+- [x] Version 2, step 1: pack by 512 bge tokens (split long prose at sentences, long code at lines with fences on both parts) (2,627 chunks, none over 512, nothing lost)
+- [ ] Look at the 19 chunks under 100 words (Chollet 4, Géron 14, Dixon 1)
+- [ ] Version 2, step 2: find where each bookmarked chapter and section heading sits in the joined text
+- [ ] Version 2, step 3: chapter and section on every chunk, and a heading never ends a chunk
+- [ ] Version 2, step 4: keep listing titles with their code
 - [x] Decide on overlap for version 1 (none for now)
+- [ ] After the baseline eval, revisit the [GPT ASTRA review](#chunk-quality-review-2026-12-15) and compare token-based packing with version 1
 - [ ] Later: compare with other chunking methods in evals (fixed size baseline, section titles, small-to-big, contextual, semantic)
 - [ ] Later: try paragraph overlap (the last paragraph of the chunk before, if 50 words or less) and compare in evals

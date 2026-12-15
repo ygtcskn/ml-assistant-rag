@@ -1,11 +1,23 @@
 import bisect
 import re
 
-from ml_assistant_rag.text_cleaner import PAGE_BREAK, SENTENCE_ENDS
+from transformers import AutoTokenizer
 
-MAX_WORDS = 300 # most words in one chunk
+from ml_assistant_rag.text_cleaner import FENCE, PAGE_BREAK
+
+#MAX_WORDS = 300 # most words in one chunk
+
+TOKENIZER = "BAAI/bge-small-en-v1.5"
+MAX_TOKENS = 512 # instead of MAX_WORDS, I used most tokens isn one chunk to keep 512 limit of smallest model
 
 SENTENCE_END = re.compile(r"(?<=[.?!])\s+")   # the spaces right after . ? or !
+
+tokenizer = AutoTokenizer.from_pretrained(TOKENIZER)
+
+
+def token_count(text):
+    """How many bge-small tokens is this text, [CLS] and [SEP] included"""
+    return len(tokenizer(text, verbose=False)["input_ids"])
 
 
 def word_count(text):
@@ -13,10 +25,15 @@ def word_count(text):
     return len(text.split())
 
 
+def is_code(paragraph):
+    """Is this paragraph code? (fenced)"""
+    return paragraph.startswith(FENCE)
+
+
 def sentence_spans(paragraph, position):
     """Cut a long paragraph at sentence ends.
 
-    Returns (start, end) positions in the book text.
+    Returns(start, end) positions in the book text.
     """
     spans = []
     start = 0
@@ -26,21 +43,52 @@ def sentence_spans(paragraph, position):
     spans.append((position + start, position + len(paragraph)))
     return spans
 
-def pieces_of(text):
-    """"Cut the book text into pieces to pack: paragraphs, or sentences for a paragraph over MAX_WORDS.
 
-    Returns a list of (start,end) positions."""
+def line_spans(paragraph, position):
+    """Cut a long code block at its line breaks. The first piece keeps the opening fence, the last piece
+    keeps the closing fence.
+
+    Return(start, end) positions in the book text.
+    """
+    spans = []
+    start = position
+    for line in paragraph.split("\n"):
+        spans.append((start, start + len(line)))
+        start += len(line) + 1
+    inner = spans[1:-1]  # the code lines, without the two fence lines
+    inner[0] = (spans[0][0], inner[0][1])  # the first code line keeps the opening fence
+    inner[-1] = (inner[-1][0], spans[-1][1])  # the last code line keeps the closing fence
+    return inner
+
+
+def pieces_of(text):
+    """Cut the book text into pieces to pack: whole paragraphs, or sentences / code lines
+    for a paragraph over MAX_TOKENS. Returns a list of (start, end, in_code)."""
     pieces = []
     position = 0
     for paragraph in text.split(PAGE_BREAK):
         end = position + len(paragraph)
         if paragraph.strip():
-            if word_count(paragraph) <= MAX_WORDS:
-                pieces.append((position, end))
+            code = is_code(paragraph)
+            if token_count(paragraph) <= MAX_TOKENS:
+                pieces.append((position, end, code))
+            elif code:
+                pieces.extend((s, e, True) for s, e in line_spans(paragraph, position))
             else:
-                pieces.extend(sentence_spans(paragraph, position))
+                pieces.extend((s, e, False) for s, e in sentence_spans(paragraph, position))
         position = end + len(PAGE_BREAK)
     return pieces
+
+
+def chunk_text(text, pieces):
+    """The text of a chunk made of these pieces. If it starts or ends in the middle of a
+    code block, a fence is added there, so its code is still a proper code block."""
+    chunk = text[pieces[0][0]:pieces[-1][1]]
+    if pieces[0][2] and not chunk.startswith(FENCE):
+        chunk = FENCE + "\n" + chunk
+    if pieces[-1][2] and not chunk.endswith(FENCE):
+        chunk = chunk + "\n" + FENCE
+    return chunk
 
 
 def page_at(position, starts, start_position):
@@ -48,38 +96,36 @@ def page_at(position, starts, start_position):
     return starts[bisect.bisect_right(start_position, position) - 1][2]
 
 
-def make_chunk(text, pieces, starts, start_position):
+def make_chunk(text, pieces, starts, start_positions):
     """One chunk: from the start of its first piece to the end of its last piece."""
     start = pieces[0][0]
     end = pieces[-1][1]
-    chunk_text = text[start:end]
+    chunk = chunk_text(text, pieces)
     return {
-        "text": chunk_text,
+        "text": chunk,
         "start": start,
         "end": end,
-        "words": word_count(chunk_text),
-        "first_page": page_at(start, starts, start_position),
-        "last_page": page_at(end - 1, starts, start_position),
+        "words": word_count(text[start:end]),
+        "tokens": token_count(chunk),
+        "first_page": page_at(start, starts, start_positions),
+        "last_page": page_at(end - 1, starts, start_positions),
     }
 
 
 def chunk_book(text, starts):
-    """Pack the book's paragraphs into chunks of at most MAX_WORDS words.
+    """Pack the book's paragraphs into chunks of at most MAX_TOKENS tokens.
 
-    Returns a list of {text, start, end, words, first_page, last_page}.
+    Returns a list of {text, start, end, words, tokens, first_page, last_page}.
     """
     start_positions = [position for position, index, label in starts]
     chunks = []
-    current = []
-    words = 0
-    for start, end in pieces_of(text):
-        piece_words = word_count(text[start:end])
-        if current and words + piece_words > MAX_WORDS:
+    current = []   # the pieces of the chunk we're filling
+    for piece in pieces_of(text):
+        if current and token_count(chunk_text(text, current + [piece])) > MAX_TOKENS:
             chunks.append(make_chunk(text, current, starts, start_positions))
-            current, words = [], 0
-        current.append((start, end))
-        words += piece_words
-    if current:
+            current = []
+        current.append(piece)
+    if current:   # the last chunk of the book
         chunks.append(make_chunk(text, current, starts, start_positions))
     return chunks
 
