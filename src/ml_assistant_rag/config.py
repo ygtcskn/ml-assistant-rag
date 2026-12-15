@@ -13,6 +13,8 @@ PROJECT_ROOT = find_project_root()
 CONFIG_PATH = PROJECT_ROOT / "config" / "books.toml"
 BOOKS_DIR = PROJECT_ROOT / "data" / "books"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
+EMBEDDINGS_DIR = PROJECT_ROOT / "data" / "embeddings"   # NEW: one folder per model inside
+EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"               # NEW: change this to switch models
 
 ##### Load book details from config: books.toml
 

@@ -87,6 +87,34 @@ Result:
 - The model name has to be exact: a typo (`bge_small` with an underscore) gave "Repository Not
   Found" and a confusing message about logging in. No login needed for public models.
 
+## Embedding and saving all chunks (`embedder.py`)
+
+- `config.py` has two new settings: `EMBEDDINGS_DIR` (`data/embeddings`) and `EMBEDDING_MODEL`
+  (`BAAI/bge-small-en-v1.5`). Switching models is a one-line change.
+- `src/ml_assistant_rag/embedder.py`: `embed_chunks` (normalized, batches of 32), `save_vectors`
+  and `load_vectors`. Each model gets its own folder (`data/embeddings/bge-small-en-v1.5/`), and
+  each book two files there:
+  - `<book>.npy`: the vectors, row *n* = chunk *n* of `<book>.chunks.jsonl`.
+  - `<book>.meta.json`: model, number of chunks, dimension and a **fingerprint** (SHA-256 of every
+    chunk's id and text, first 16 characters). `load_vectors` stops with an error if the
+    fingerprint doesn't match the current chunks, so after re-chunking I can't search with old
+    vectors by mistake. Ids alone wouldn't catch that, because `…-0001` exists after re-chunking too.
+- No `device="cuda"`: `SentenceTransformer` takes the GPU when there is one, the CPU otherwise.
+- `data/embeddings` is git-ignored by the `data/**/*` rule.
+
+`uv run python -m ml_assistant_rag.embedder`:
+
+| Book | Chunks | Seconds | Vectors | Size |
+|---|---|---|---|---|
+| Chollet | 714 | 2.2 | (714, 384) | 1.0 MB |
+| Huyen | 477 | 1.6 | (477, 384) | 0.7 MB |
+| Géron | 946 | 2.6 | (946, 384) | 1.4 MB |
+| Dixon | 698 | 1.9 | (698, 384) | 1.0 MB |
+
+- **All 2,835 chunks in about 8 seconds** on the GPU, **about 4 MB** of vectors (`float32`:
+  384 × 4 bytes = 1.5 KB per chunk).
+- Saved and read back exactly the same in all four books.
+
 ## Options I looked at
 
 - **Local models** (free, private, run with `sentence-transformers`): the bge family (small,
@@ -143,7 +171,7 @@ citations?), probably graded by an LLM.
 - [x] Install PyTorch with CUDA and check `torch.cuda.is_available()` (2.15.0+cu134, True)
 - [x] Install `sentence-transformers` and count the tokens of every chunk with bge-small's tokenizer (how many over 512?) (404 of 2,988: 190 / 8 / 147 / 59; 1.35–1.64 tokens per word)
 - [x] Decide what to do about the chunks over 512 tokens (pack by tokens: chunking version 2 in `chunking.md`; now 2,835 chunks after all of version 2, 0 over 512)
-- [ ] Embed all chunks with bge-small and save the vectors (folder per model, model name as a setting)
+- [x] Embed all chunks with bge-small and save the vectors (folder per model, model name as a setting) (2,835 chunks in ~8 s, ~4 MB, fingerprint check)
 - [ ] A simple search: question → top 5 chunks with book and pages
 - [ ] Write ~50 test questions (book + short quote for each answer)
 - [ ] Eval script: Hit@5 and MRR, per type and per book
