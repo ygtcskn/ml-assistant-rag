@@ -11,6 +11,7 @@ TOKENIZER = "BAAI/bge-small-en-v1.5"
 MAX_TOKENS = 512 # instead of MAX_WORDS, I used most tokens isn one chunk to keep 512 limit of smallest model
 
 SENTENCE_END = re.compile(r"(?<=[.?!])\s+")   # the spaces right after . ? or !
+LISTING_TITLE = re.compile(r"(Listing|Example)\s+\d+[.\-]\d+")   # NEW: "Listing 2.1", "Example 1-1"
 
 tokenizer = AutoTokenizer.from_pretrained(TOKENIZER)
 
@@ -80,6 +81,24 @@ def pieces_of(text):
     return pieces
 
 
+def glue_listing_titles(text, pieces):   # NEW
+    """Glue each listing title to the code block right after it, so they become one piece.
+    Only when the code block is whole and the two together fit in MAX_TOKENS."""
+    glued = []
+    for piece in pieces:
+        if glued:
+            title_start, title_end, title_in_code = glued[-1]   # the piece before this one
+            code = text[piece[0]:piece[1]]
+            if (not title_in_code
+                    and LISTING_TITLE.match(text[title_start:title_end])
+                    and code.startswith(FENCE) and code.endswith(FENCE)
+                    and token_count(text[title_start:piece[1]]) <= MAX_TOKENS):
+                glued[-1] = (title_start, piece[1], False)   # one piece: title + code
+                continue
+        glued.append(piece)
+    return glued
+
+
 def chunk_text(text, pieces):
     """The text of a chunk made of these pieces. If it starts or ends in the middle of a
     code block, a fence is added there, so its code is still a proper code block."""
@@ -139,7 +158,7 @@ def chunk_book(text, starts, headings):   # CHANGED: takes headings
     heading_starts = {position for position, kind, title in headings}   # NEW
     chunks = []
     current = []   # the pieces of the chunk we're filling
-    for piece in pieces_of(text):
+    for piece in glue_listing_titles(text, pieces_of(text)):  # CHANGED: was pieces_of(text)
         new_heading = piece[0] in heading_starts   # NEW: does this piece start with a heading?
         if current and (new_heading or token_count(chunk_text(text, current + [piece])) > MAX_TOKENS):   # CHANGED
             chunks.append(make_chunk(text, current, starts, start_positions, headings))   # CHANGED

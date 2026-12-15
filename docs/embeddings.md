@@ -120,7 +120,7 @@ citations?), probably graded by an LLM.
 
 - [x] Install PyTorch with CUDA and check `torch.cuda.is_available()` (2.15.0+cu134, True)
 - [x] Install `sentence-transformers` and count the tokens of every chunk with bge-small's tokenizer (how many over 512?) (404 of 2,988: 190 / 8 / 147 / 59; 1.35–1.64 tokens per word)
-- [x] Decide what to do about the chunks over 512 tokens (pack by tokens: chunking version 2 in `chunking.md`; now 2,627 chunks, 0 over 512)
+- [x] Decide what to do about the chunks over 512 tokens (pack by tokens: chunking version 2 in `chunking.md`; now 2,835 chunks after all of version 2, 0 over 512)
 - [ ] Embed all chunks with bge-small and save the vectors (folder per model, model name as a setting)
 - [ ] A simple search: question → top 5 chunks with book and pages
 - [ ] Write ~50 test questions (book + short quote for each answer)

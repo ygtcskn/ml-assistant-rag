@@ -325,6 +325,58 @@ Bookmarks only give the page a heading is on, so I look for each one in the join
 - Dixon's first chunk is now pages 3–3 (was 3–4), because chapter 1's first section starts a
   new chunk.
 
+### Step 4: listing titles (`scripts/check_listing_titles.py`)
+
+First a look at the titles. A listing title is a paragraph that starts with `Listing` or
+`Example` and a number (`Listing 2.1`, `Example 1-1`), and it only counts when the next
+paragraph is code.
+
+| Book | Listing titles | Followed by code | Followed by something else | Cut off from their code (step 3 chunks) | Title + code over 512 |
+|---|---|---|---|---|---|
+| Chollet | 298 | 297 | 1 | **43** | 0 |
+| Huyen | 0 | 0 | 0 | 0 | 0 |
+| Géron | 1 | 1 | 0 | 0 | 0 |
+| Dixon | 48 | 0 | 48 | 0 | 0 |
+
+- **This is a Chollet problem.** 297 listings, and 43 of them (14%) have their title at the end
+  of one chunk and their code at the start of the next (e.g. `'Listing 2.4  Preparing the image
+  data'`). The review found 21 with the 300-word chunks; fuller chunks made it worse.
+- Huyen doesn't number its code. Géron has a single `Example 1-1.` (O'Reilly style).
+- **The "followed by code" rule is needed.** Chollet's one exception is a sentence
+  (`'Listing 13.10 shows a fully connected model…'`), and Dixon's 48 are math examples
+  (`'Example 1.1\nModel Selection'`), not code.
+- **No title + code is over 512 tokens**, so gluing them never makes a piece too big.
+- Some titles have two spaces (`'Listing  3.1'`), which `\s+` handles.
+
+**The rule (`glue_listing_titles` in `chunker.py`):** before packing, a listing title and the
+whole code block right after it become one piece, so the packer can't put a chunk break between
+them. Only a whole block counts (starts and ends with a fence), and only if the two fit in 512
+tokens. The glued piece is marked not "in code", because it already holds a complete block and
+`chunk_text` must not add a fence in front of the title. `LISTING_TITLE` now lives in
+`chunker.py`, and `check_listing_titles.py` imports it.
+
+Result after rebuilding:
+- **0 titles cut off from their code** in every book (Chollet was 43).
+- Chollet 707 → **714 chunks** (median tokens 472 → 467): a glued title + code sometimes doesn't
+  fit at the end of a chunk anymore, so it moves to the next one. Huyen, Géron and Dixon didn't
+  change (477 / 946 / 698).
+- **2,835 chunks in all.** Everything else still holds: none over 512 tokens, nothing lost, 0 odd
+  fences, every heading starts a chunk, every chunk has a chapter.
+- Saved and read back exactly the same.
+
+## Version 2 summary
+
+| Book | Version 1 (300 words) | Version 2 | Median tokens | Over 512 |
+|---|---|---|---|---|
+| Chollet | 698 | 714 | 467 | 0 (was 190) |
+| Huyen | 587 | 477 | 475 | 0 (was 8) |
+| Géron | 956 | 946 | 453 | 0 (was 147) |
+| Dixon | 747 | 698 | 459 | 0 (was 59) |
+| **Total** | **2,988** | **2,835** | | **0 (was 404)** |
+
+Every chunk fits bge-small, starts a new chunk at each chapter and section, carries its chapter
+and section, and keeps listing titles with their code.
+
 ## Still to do
 
 - [x] Decide the chunking method for version 1 (paragraph packing, ~300 words)
@@ -338,7 +390,8 @@ Bookmarks only give the page a heading is on, so I look for each one in the join
 - [ ] Decide what to do with leftovers at the end of a section (13 chunks under 20 words): keep, or merge back into the chunk before even if it goes a bit over?
 - [ ] Skip reference lists and exercises by section title (`References`, `Exercises`), as planned in `data_notes.md`
 - [ ] Maybe make chapter titles look the same in every book (`'Chapter 7. Finetuning'` vs `'13 Timeseries forecasting'`)
-- [ ] Version 2, step 4: keep listing titles with their code
+- [x] Version 2, step 4: keep listing titles with their code (0 cut off, was 43 in Chollet; 2,835 chunks)
+- [ ] Maybe: keep an intro sentence ending in ":" with the code block after it (the review found 94 such boundaries in version 1)
 - [x] Decide on overlap for version 1 (none for now)
 - [ ] After the baseline eval, revisit the [GPT ASTRA review](#chunk-quality-review-2026-12-15) and compare token-based packing with version 1
 - [ ] Later: compare with other chunking methods in evals (fixed size baseline, section titles, small-to-big, contextual, semantic)
