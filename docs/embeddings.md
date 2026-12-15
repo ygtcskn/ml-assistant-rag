@@ -1,0 +1,101 @@
+# Embedding notes
+
+How I turn my chunks (and later the questions) into vectors for search. The chunks
+themselves are described in `chunking.md`.
+
+## Some basics I want to remember
+
+- **The model reads tokens, not words.** Every model has its own tokenizer that cuts text into
+  pieces from its own vocabulary. Rare words, code and math become several pieces. The token
+  limit (e.g. 512) counts these pieces, so "300 words" is only a guess at the real size.
+- **I don't tokenize the text myself and save it.** The model's `encode()` tokenizes each text
+  itself. I only use the tokenizer to **measure** (how many tokens is each chunk?). Old NLP steps
+  like lowercasing, removing stop words or stemming are for keyword search (BM25), not for
+  embeddings.
+- **Questions and chunks must be embedded with the same model.** Each model has its own "map of
+  meaning", and vectors from two models can't be compared, even if they have the same length.
+- **But I'm not stuck with one model.** Switching means embedding all chunks again (minutes for
+  ~3,000 chunks). The chunks don't change. So the model name should be a setting, and the vectors
+  should be saved in a folder per model, so I can keep several indexes side by side.
+- Only the embedding model has to match. A reranker (later) and the LLM that writes the answer
+  read the plain text, so they can be anything.
+
+## My machine
+
+My PC has an **RTX 4070 Super (12 GB of video memory)**, so even bigger local models are fast.
+On Windows a normal PyTorch install is CPU-only, so I need the **CUDA build** from PyTorch's own
+package index, and `torch.cuda.is_available()` must say `True` before anything else.
+
+**Setup done:**
+- `nvidia-smi`: driver 621.24, `CUDA UMD Version: 13.5` (the newest CUDA my driver can run),
+  12,282 MiB, about 1.5 GB already used by Windows and open apps. No separate CUDA Toolkit
+  needed, the PyTorch package brings its own CUDA parts.
+- `pyproject.toml` points `torch` to PyTorch's `cu134` package index (`[tool.uv.sources]` +
+  `[[tool.uv.index]]` with `explicit = true`, so only `torch` comes from there), then `uv add torch`.
+- Check: `2.15.0+cu134 True NVIDIA GeForce RTX 4070 SUPER`. The CUDA build is installed and
+  Python can use the GPU.
+- Why not JAX: `sentence-transformers` and the models I picked are PyTorch-only, and JAX's GPU
+  builds need Linux (WSL2 on Windows). PyTorch is only the engine under `sentence-transformers`
+  here, so I'll hardly write PyTorch code myself.
+
+## Options I looked at
+
+- **Local models** (free, private, run with `sentence-transformers`): the bge family (small,
+  base, large), e5, Snowflake arctic-embed, nomic-embed, gte, bge-m3, Qwen3-Embedding,
+  all-MiniLM-L6-v2 (only 256 tokens, too short for my chunks), jina v3 (non-commercial license).
+- **API models** (pay per use): OpenAI text-embedding-3, Voyage AI, Cohere, Google Gemini.
+  Very good and cheap at my size, but I'd be sending the books' text to another company, and
+  every question would need the internet and a key.
+
+## Decision: three local models, small first
+
+| Size | Model | Why |
+|---|---|---|
+| **Small** | `BAAI/bge-small-en-v1.5` | Tiny (33M), 512 tokens fits my ~300-word chunks, MIT license, runs fine without a GPU (good for a hosted demo). |
+| **Medium** | `Qwen/Qwen3-Embedding-0.6B` | Much stronger for its size, Apache 2.0, reads long texts, still very fast on my GPU. Wants a short instruction in front of questions. |
+| **Big** | `Qwen/Qwen3-Embedding-4B` | The best quality that fits my 12 GB card (about 8 GB). Shows how much better it can get, but too heavy for a cheap hosted demo. |
+
+(Sizes and limits are from the model pages, not checked by my own code yet.)
+
+**I start with the small one** and build the whole pipeline with it (embedding, search). The
+medium and big ones come later, when I compare all three.
+
+## Plan: how I'll compare the three
+
+**A test set of questions** where I know where the answer is:
+- About **50 questions written by me**, maybe more later (an LLM could write extra ones, but
+  those tend to copy the chunk's words and need checking).
+- Mixed types: definitions, how-to/code, facts and numbers, formula questions (my math test),
+  every book, and some questions answered in two books.
+- A question can have **more than one right answer** (e.g. batch normalization is in Géron and
+  Chollet).
+- Store each answer as **book + a short quote**, not as a chunk id, so the test set still works
+  when I change the chunking (overlap, other sizes).
+
+**Metrics** (top 5 chunks per question):
+- **Hit@5:** was a right chunk in the top 5? (e.g. 41 of 50 = 82%)
+- **MRR:** how high the right chunk was (rank 1 = 1, rank 2 = ½, rank 5 = ⅕, miss = 0), averaged.
+- Also per question type and per book, not only the overall average.
+
+**Fair comparison:** same chunks, same questions, same top 5. Only the model changes.
+
+**Practical numbers too:** time to embed all chunks, time per question (GPU and CPU), GPU
+memory, size of the stored vectors.
+
+**How I'll decide:** a big win (e.g. 75% → 90%) is worth the bigger model. A difference of a
+question or two out of 50 is probably chance, so then I keep the cheaper model or add more
+questions.
+
+**Later:** a second eval for the final answers (correct? sticks to the chunks? right page
+citations?), probably graded by an LLM.
+
+## Still to do
+
+- [x] Install PyTorch with CUDA and check `torch.cuda.is_available()` (2.15.0+cu134, True)
+- [ ] Install `sentence-transformers` and count the tokens of every chunk with bge-small's tokenizer (how many over 512?)
+- [ ] Embed all chunks with bge-small and save the vectors (folder per model, model name as a setting)
+- [ ] A simple search: question → top 5 chunks with book and pages
+- [ ] Write ~50 test questions (book + short quote for each answer)
+- [ ] Eval script: Hit@5 and MRR, per type and per book
+- [ ] Embed with Qwen3-Embedding-0.6B and Qwen3-Embedding-4B, and compare all three
+- [ ] Later: try an API model as a "best case" reference, and a reranker
