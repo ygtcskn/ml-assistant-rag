@@ -38,6 +38,33 @@ package index, and `torch.cuda.is_available()` must say `True` before anything e
   builds need Linux (WSL2 on Windows). PyTorch is only the engine under `sentence-transformers`
   here, so I'll hardly write PyTorch code myself.
 
+## Real token counts of my chunks (`count_chunk_tokens.py`)
+
+`uv add sentence-transformers` (brings `transformers`). `scripts/count_chunk_tokens.py` loads
+only bge-small's tokenizer (`AutoTokenizer`), tokenizes every saved chunk and counts the tokens,
+including `[CLS]` and `[SEP]`, which bge adds to every text and which count toward the 512.
+
+| Book | Chunks | Median tokens | Largest | Tokens per word | Over 512 |
+|---|---|---|---|---|---|
+| Chollet | 698 | 409 | 961 | 1.64 | **190 (27%)** |
+| Huyen | 587 | 367 | 598 | 1.35 | 8 (1%) |
+| Géron | 956 | 387 | 1,197 | 1.57 | **147 (15%)** |
+| Dixon | 747 | 392 | 718 | 1.52 | 59 (8%) |
+
+- **My guess of 1.3 tokens per word was too low.** Only Huyen is close (1.35). So 300 words is
+  often more than 512 tokens: **404 of 2,988 chunks (14%)** are too long. bge-small would cut
+  off their end without a warning, and that part could never be found by search.
+- **What's too long:** code (Chollet's listings, Géron's `>>>` sessions, up to 845 tokens for 240
+  words), math (Dixon `'E[f∗|X, Y, X∗] = …'`), Dixon's reference lists (names, years, page
+  numbers), Huyen tables. Plus some prose chunks that have code or numbers inside.
+- **What the tokens look like:** everything is lowercased, the first token is `[CLS]`, and rare
+  words become pieces with `##`: `numpy` → `nu ##mp ##y`, `1024` → `102 ##4`, `stochastic` →
+  `st ##och ##astic`, `divulge` → `di ##vu ##lge`. Punctuation is its own token. That's why
+  code and math use so many tokens per word.
+- Messages on the first run: a note that I'm not logged in to Hugging Face (fine for public
+  models), a Windows symlink warning (the cache just uses a bit more disk), and the tokenizer
+  warning `538 > 512`, which is exactly what this script measures.
+
 ## Options I looked at
 
 - **Local models** (free, private, run with `sentence-transformers`): the bge family (small,
@@ -92,7 +119,8 @@ citations?), probably graded by an LLM.
 ## Still to do
 
 - [x] Install PyTorch with CUDA and check `torch.cuda.is_available()` (2.15.0+cu134, True)
-- [ ] Install `sentence-transformers` and count the tokens of every chunk with bge-small's tokenizer (how many over 512?)
+- [x] Install `sentence-transformers` and count the tokens of every chunk with bge-small's tokenizer (how many over 512?) (404 of 2,988: 190 / 8 / 147 / 59; 1.35–1.64 tokens per word)
+- [x] Decide what to do about the chunks over 512 tokens (pack by tokens: chunking version 2 in `chunking.md`; now 2,627 chunks, 0 over 512)
 - [ ] Embed all chunks with bge-small and save the vectors (folder per model, model name as a setting)
 - [ ] A simple search: question → top 5 chunks with book and pages
 - [ ] Write ~50 test questions (book + short quote for each answer)
