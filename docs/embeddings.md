@@ -65,6 +65,28 @@ including `[CLS]` and `[SEP]`, which bge adds to every text and which count towa
   models), a Windows symlink warning (the cache just uses a bit more disk), and the tokenizer
   warning `538 > 512`, which is exactly what this script measures.
 
+## First try with bge-small (`try_embedding.py`)
+
+`scripts/try_embedding.py` loads bge-small with `SentenceTransformer(..., device="cuda")`, embeds
+Huyen's 477 chunks (version 2) in batches of 32 and saves nothing. Then it embeds one question and
+prints the 3 chunks with the highest scores.
+
+- **Vectors are normalized** (`normalize_embeddings=True`, length 1), so the dot product of two
+  vectors is their cosine similarity. One `vectors @ question_vector` gives a score for every chunk.
+- **Questions get bge's instruction in front:** `"Represent this sentence for searching relevant
+  passages: "`. Chunks go in as they are. The model's built-in prompts are empty in
+  sentence-transformers 6.3, so I add it by hand.
+
+Result:
+- On `cuda:0`, reads at most **512 tokens**, vectors of **384 numbers**.
+- **477 chunks in 1.5 s**, shape (477, 384), `float32`, first vector length 1.0000.
+- At most **424 MiB of GPU memory**, so this model is tiny for my 12 GB card.
+- **"What is retrieval-augmented generation?"** found three chunks from Huyen's "RAG" section:
+  0.792 for 0247 (pp. 253–255, the one that starts with the heading `RAG` and "RAG is a technique
+  that…"), then 0266 (0.754) and 0264 (0.744). The best one is exactly the section's opening chunk.
+- The model name has to be exact: a typo (`bge_small` with an underscore) gave "Repository Not
+  Found" and a confusing message about logging in. No login needed for public models.
+
 ## Options I looked at
 
 - **Local models** (free, private, run with `sentence-transformers`): the bge family (small,
