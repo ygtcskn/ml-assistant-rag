@@ -246,17 +246,98 @@ compare against in the evals.
 - The token example shows why code is expensive: a fence is 3 tokens (`` ` `` `` ` `` `` ` ``), and
   so is `>>>` (`>` `>` `>`).
 
+### Step 2: finding the headings (`scripts/find_headings.py`)
+
+Bookmarks only give the page a heading is on, so I look for each one in the joined text.
+- **Which bookmarks:** chapters at `chapter_level` from `books.toml`, and sections one level
+  below their chapter. Level 3 and deeper are left out. "Part …" dividers and bookmarks outside
+  the content pages are skipped. An appendix counts as a chapter even when it sits at a higher
+  level (Géron's appendices are level 1, its chapters level 2), so Appendix A's
+  "Chapter 1: …" bookmarks become its sections.
+- **Titles are compared "squashed":** lowercase, only letters and digits. So tabs, line breaks,
+  dashes and quotes don't matter.
+- **A chapter starts on a new page,** so its position is its page's start. The script only checks
+  that its name (without "Chapter 1." or "1 ") is near the top of the page.
+- **A section is searched on its bookmark page,** after the heading found before it, best match
+  first: the whole paragraph, a heading wrapped over two paragraphs, or the start of a paragraph.
+  A title somewhere inside a paragraph doesn't count, because that's usually a sentence that
+  only mentions it.
+
+| Book | Chapters | Sections | Whole paragraph | Two paragraphs | Not found |
+|---|---|---|---|---|---|
+| Chollet | 20 | 90 | 90 | 0 | 0 |
+| Huyen | 11 | 43 | 43 | 0 | 0 |
+| Géron | 26 | 185 | 177 | 8 | 0 |
+| Dixon | 12 | 117 | 117 | 0 | 0 |
+
+- **Every chapter and section was found: 69 chapters and 435 sections.** Every chapter was at the
+  top of its page.
+- **8 Géron section headings are split over two paragraphs** because the long title wrapped
+  onto a second line (`'An Encoder–Decoder Network for Neural Machine'` + `'Translation'`).
+  Step 3 must not cut a chunk between those two.
+- **No heading is glued to the text after it**, so a heading is always its own paragraph (or two).
+- Géron has 26 chapters: 19 chapters and 7 appendices (A–G).
+- 504 headings in all, far fewer than the review's 1,248, because I only use chapters and
+  sections (no level 3).
+- **Fixed later (step 3):** "found" didn't always mean found in the right place. Huyen chapter
+  10's printed title wraps, and its first line is "AI Engineering Architecture", the same as the
+  chapter's first section. The section got matched to the chapter's own title line, which would
+  have made a chunk of just `'CHAPTER 10'`. Now `find_chapter` also finds where the printed title
+  ends (within its first 4 paragraphs), and sections are searched only after it. The counts
+  stayed the same.
+
+### Step 3: chapter and section on every chunk (`headings.py`, `chunker.py`)
+
+- The heading code moved from the script into `src/ml_assistant_rag/headings.py`, because the
+  chunker, `processed_books` and the checks all need it. `chunk_headings` gives the chunker a
+  list of `(position, kind, title)`. `find_headings.py` now just prints its results.
+- **A heading always starts a new chunk** (`chunk_book` closes the current chunk when a piece
+  starts at a heading). So the heading stays with the text after it, and no chunk runs from one
+  section into the next. A two-paragraph heading stays together, because only its first line
+  counts as the heading's start.
+- **Every chunk has `chapter` and `section`** (`heading_at`: the last chapter before the chunk's
+  start, and the last section after that chapter). Chunks in a chapter's intro, before its first
+  section, have `section: None`. Titles are the cleaned bookmark titles, so they look different
+  per book (`'13 Timeseries forecasting'`, `'Chapter 7. Finetuning'`).
+
+| Book | Chunks (step 1) | Median tokens | Under 100 words (step 1) | Under 20 words | Headings | Chapter intros (no section) |
+|---|---|---|---|---|---|---|
+| Chollet | 707 (665) | 472 | 27 (4) | 2 | 110 | 25 |
+| Huyen | 477 (458) | 475 | 8 (0) | 0 | 54 | 16 |
+| Géron | 946 (859) | 453 | 62 (14) | 10 | 211 | 35 |
+| Dixon | 698 (645) | 459 | 32 (1) | 1 | 129 | 12 |
+
+- **2,828 chunks** (201 more than step 1). Every heading starts a chunk, no heading is inside a
+  chunk, and every chunk has a chapter. Still none over 512 tokens, and nothing lost.
+- **The cost is small chunks:** 129 under 100 words (was 19), 13 under 20 words. When a section
+  ends, its last chunk is whatever was left over.
+- **What the tiny ones are:**
+  - Real tiny sections: Géron Appendix A answers that only say "see the Jupyter notebooks"
+    (`'Chapter 3: Classification'`), and the start of Appendices A and G.
+  - Leftovers at the end of a section: the previous chunk was full, so the last bit got a chunk
+    of its own. A lone footnote (Géron `'9 If you’re interested in this topic, check out
+    federated learning.'`), a short code block (Géron `joblib.dump(...)`), Chollet's
+    `'¡ You can follow François (@fchollet) and Matt…'`.
+  - Dixon's one-line `'Reference'` section.
+- **Reference lists now have their own section name.** A Dixon sample is a chunk of references
+  with `section: 'References'`. That makes skipping them easy later, as planned in
+  `data_notes.md`.
+- Dixon's first chunk is now pages 3–3 (was 3–4), because chapter 1's first section starts a
+  new chunk.
+
 ## Still to do
 
 - [x] Decide the chunking method for version 1 (paragraph packing, ~300 words)
 - [x] Look at the paragraphs of the joined text: how many are over 300 words now? (0 / 0 / 3 / 0, all Géron prose)
 - [x] Chunk by paragraph packing, with the page of each chunk (2,988 chunks, nothing lost, none over 300)
 - [x] Save the chunks to `data/processed/` (`.chunks.jsonl` per book, with `id` and `book`; read back the same)
-- [ ] Give every chunk its chapter and section title
+- [x] Give every chunk its chapter and section title (step 3)
 - [x] Version 2, step 1: pack by 512 bge tokens (split long prose at sentences, long code at lines with fences on both parts) (2,627 chunks, none over 512, nothing lost)
-- [ ] Look at the 19 chunks under 100 words (Chollet 4, Géron 14, Dixon 1)
-- [ ] Version 2, step 2: find where each bookmarked chapter and section heading sits in the joined text
-- [ ] Version 2, step 3: chapter and section on every chunk, and a heading never ends a chunk
+- [x] Version 2, step 2: find where each bookmarked chapter and section heading sits in the joined text (69 chapters, 435 sections, all found; 8 Géron headings over two paragraphs)
+- [x] Version 2, step 3: chapter and section on every chunk, and a heading never ends a chunk (2,828 chunks, every heading starts one)
+- [ ] Decide what to do with leftovers at the end of a section (13 chunks under 20 words): keep, or merge back into the chunk before even if it goes a bit over?
+- [ ] Skip reference lists and exercises by section title (`References`, `Exercises`), as planned in `data_notes.md`
+- [ ] Maybe make chapter titles look the same in every book (`'Chapter 7. Finetuning'` vs `'13 Timeseries forecasting'`)
 - [ ] Version 2, step 4: keep listing titles with their code
 - [x] Decide on overlap for version 1 (none for now)
 - [ ] After the baseline eval, revisit the [GPT ASTRA review](#chunk-quality-review-2026-12-15) and compare token-based packing with version 1

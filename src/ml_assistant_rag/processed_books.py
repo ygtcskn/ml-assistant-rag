@@ -3,6 +3,7 @@ from pathlib import Path
 
 from ml_assistant_rag.chunker import chunk_book
 from ml_assistant_rag.config import PROCESSED_DIR, load_books
+from ml_assistant_rag.headings import chunk_headings   # NEW
 from ml_assistant_rag.text_cleaner import clean_book, join_pages
 
 def book_name(book):
@@ -52,7 +53,8 @@ if __name__ == "__main__":
         save_joined_book(book, text, starts)
         loaded_text, loaded_starts = load_joined_book(book)
 
-        chunks = chunk_book(text, starts)
+        headings = chunk_headings(book, text, starts)  # NEW
+        chunks = chunk_book(text, starts, headings)  # CHANGED
         save_chunks(book, chunks)
         loaded_chunks = load_chunks(book)
         same_chunks = len(loaded_chunks) == len(chunks) and all(
@@ -66,3 +68,4 @@ if __name__ == "__main__":
         print(f"    saved {len(chunks)} chunks, read back exactly the same: {same_chunks}")
         print(f"    first chunk: {loaded_chunks[0]['id']}, pages "                         
               f"{loaded_chunks[0]['first_page']}-{loaded_chunks[0]['last_page']}")
+        print(f"    {len(headings)} chapter and section headings found")   # NEW

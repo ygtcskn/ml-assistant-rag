@@ -96,11 +96,25 @@ def page_at(position, starts, start_position):
     return starts[bisect.bisect_right(start_position, position) - 1][2]
 
 
-def make_chunk(text, pieces, starts, start_positions):
+def heading_at(position, headings):   # NEW
+    """The chapter and section that this position is in."""
+    chapter = section = None
+    for heading_position, kind, title in headings:
+        if heading_position > position:
+            break
+        if kind == "chapter":
+            chapter, section = title, None   # a new chapter has no section yet
+        else:
+            section = title
+    return chapter, section
+
+
+def make_chunk(text, pieces, starts, start_positions, headings):   # CHANGED: takes headings
     """One chunk: from the start of its first piece to the end of its last piece."""
     start = pieces[0][0]
     end = pieces[-1][1]
     chunk = chunk_text(text, pieces)
+    chapter, section = heading_at(start, headings)   # NEW
     return {
         "text": chunk,
         "start": start,
@@ -109,23 +123,28 @@ def make_chunk(text, pieces, starts, start_positions):
         "tokens": token_count(chunk),
         "first_page": page_at(start, starts, start_positions),
         "last_page": page_at(end - 1, starts, start_positions),
+        "chapter": chapter,   # NEW
+        "section": section,   # NEW
     }
 
 
-def chunk_book(text, starts):
+def chunk_book(text, starts, headings):   # CHANGED: takes headings
     """Pack the book's paragraphs into chunks of at most MAX_TOKENS tokens.
+    A chapter or section heading always starts a new chunk.
 
-    Returns a list of {text, start, end, words, tokens, first_page, last_page}.
+    headings: a list of (position, kind, title), from chunk_headings in headings.py.
+    Returns a list of {text, start, end, words, tokens, first_page, last_page, chapter, section}.
     """
     start_positions = [position for position, index, label in starts]
+    heading_starts = {position for position, kind, title in headings}   # NEW
     chunks = []
     current = []   # the pieces of the chunk we're filling
     for piece in pieces_of(text):
-        if current and token_count(chunk_text(text, current + [piece])) > MAX_TOKENS:
-            chunks.append(make_chunk(text, current, starts, start_positions))
+        new_heading = piece[0] in heading_starts   # NEW: does this piece start with a heading?
+        if current and (new_heading or token_count(chunk_text(text, current + [piece])) > MAX_TOKENS):   # CHANGED
+            chunks.append(make_chunk(text, current, starts, start_positions, headings))   # CHANGED
             current = []
         current.append(piece)
     if current:   # the last chunk of the book
-        chunks.append(make_chunk(text, current, starts, start_positions))
+        chunks.append(make_chunk(text, current, starts, start_positions, headings))   # CHANGED
     return chunks
-
