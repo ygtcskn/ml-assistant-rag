@@ -1,10 +1,11 @@
 import json
+import sys
+
 from collections import defaultdict
 from sentence_transformers import SentenceTransformer
-from transformers.models.qianfan_ocr.modeling_qianfan_ocr import QianfanOCRVisionEmbeddings
 
 from ml_assistant_rag.config import EMBEDDING_MODEL, PROJECT_ROOT
-from ml_assistant_rag.search import TOP_K, load_index, search
+from ml_assistant_rag.search import TOP_K, build_bm25, load_index, search
 
 QUESTIONS_PATH = PROJECT_ROOT / "eval" / "questions.jsonl"
 SHOW_TOP = 3 # how many returned chunks to print for miss
@@ -47,13 +48,15 @@ def short(book):
 
 
 if __name__ == "__main__":
+    method = sys.argv[1] if len(sys.argv) > 1 else "dense"
     questions = load_questions()
     model = SentenceTransformer(EMBEDDING_MODEL)
     chunks, vectors = load_index()
+    bm25 = build_bm25(chunks)
 
     scored = [q for q in questions if q["answers"]] # questions with known answer
     unanswerable = [q for q in questions if not q["answers"]]
-    results = {q["id"]: search(q["question"], model, chunks, vectors) for q in questions}
+    results = {q["id"]: search(method, q["question"], model, bm25, chunks, vectors) for q in questions}  # CHANGED
     ranks = {q["id"]: first_right_rank(results[q["id"]], q["answers"]) for q in scored}
 
     groups = defaultdict(list) # group name: ranks of its questions
@@ -64,7 +67,7 @@ if __name__ == "__main__":
         groups[f"book: {'+'.join(sorted({short(a['book']) for a in q['answers']}))}"].append(rank)
         groups[f"type: {q['type']}"].append(rank)
 
-    print(f"{EMBEDDING_MODEL}, top {TOP_K}, {len(scored)} questions with an answer")
+    print(f"{method} ({EMBEDDING_MODEL}), top {TOP_K}, {len(scored)} questions with an answer")  # CHANGED
     print(f"{'':28}{'questions':>10}{'Hit@' + str(TOP_K):>8}{'MRR':>7}")
     for name in sorted(groups, key=lambda name: (name != "all", name)):  # "all" first, then A-Z
         group_ranks = groups[name]

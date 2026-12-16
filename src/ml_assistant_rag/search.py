@@ -1,8 +1,9 @@
 import time
+import re
 
 import numpy as np
 from sentence_transformers import SentenceTransformer, sentence_transformer
-from sentence_transformers.util import normalize_embeddings
+from rank_bm25 import BM25Okapi
 
 from ml_assistant_rag.config import EMBEDDING_MODEL, load_books
 from ml_assistant_rag.embedder import load_vectors
@@ -29,11 +30,41 @@ def embed_question(model, question):
     instruction = QUERY_INSTRUCTIONS.get(EMBEDDING_MODEL, "")
     return model.encode([instruction + question], normalize_embeddings=True)[0]
 
-def search(question, model, chunks, vectors, k=TOP_K):
-    """The k chunks closest to the question: a list of (score, chunk), best first."""
-    scores = vectors @ embed_question(model, question) # one score per chunk
-    best = np.argsort(scores)[::-1][:k] # postition of the k highest scores
-    return[(float(scores[i]), chunks[i]) for i in best]
+def top_k(scores, chunks, k=TOP_K):                                  # NEW
+    """The k chunks with the highest scores: a list of (score, chunk), best first."""
+    best = np.argsort(scores)[::-1][:k]   # positions of the k highest scores
+    return [(float(scores[i]), chunks[i]) for i in best]
+
+
+def dense_search(question, model, chunks, vectors, k=TOP_K):         # CHANGED: was search
+    """Search by meaning: the chunks whose vectors are closest to the question's vector."""
+    scores = vectors @ embed_question(model, question)   # one score per chunk
+    return top_k(scores, chunks, k)
+
+
+def tokenize(text):                                                  # NEW
+    """Lowercase words and numbers: 'Call predict() on 16-bit data' -> ['call', 'predict', 'on', '16', 'bit', 'data']."""
+    return re.findall(r"\w+", text.lower())
+
+
+def build_bm25(chunks):                                              # NEW
+    """A BM25 index of every chunk's words: position n is chunks[n]."""
+    return BM25Okapi([tokenize(chunk["text"]) for chunk in chunks])
+
+
+def bm25_search(question, bm25, chunks, k=TOP_K):                    # NEW
+    """Search by words: the chunks that share the most (and the rarest) words with the question."""
+    scores = bm25.get_scores(tokenize(question))   # one score per chunk
+    return top_k(scores, chunks, k)
+
+
+def search(method, question, model, bm25, chunks, vectors, k=TOP_K):  # NEW
+    """Run one search method by name."""
+    if method == "dense":
+        return dense_search(question, model, chunks, vectors, k)
+    if method == "bm25":
+        return bm25_search(question, bm25, chunks, k)
+    raise ValueError(f"unknown search method: {method!r}")
 
 if __name__ == "__main__":
     QUESTIONS = ["What retrieval-augmented generation?",
@@ -47,7 +78,7 @@ if __name__ == "__main__":
     print(f"{EMBEDDING_MODEL} on {model.device}: {len(chunks)} chunks, vectors {vectors.shape}")
     for question in QUESTIONS:
         start = time.perf_counter()
-        results = search(question, model, chunks, vectors)
+        results = dense_search(question, model, chunks, vectors)  # CHANGED: was search(...)
         ms = (time.perf_counter() - start) * 1000
         print(f"\n{question!r} ({ms:.0f} ms)")
         for score, chunk in results:

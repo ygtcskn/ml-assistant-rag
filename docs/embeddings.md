@@ -286,7 +286,7 @@ citations?), probably graded by an LLM.
 - [x] Embed all chunks with bge-small and save the vectors (folder per model, model name as a setting) (2,835 chunks in ~8 s, ~4 MB, fingerprint check)
 - [x] A simple search: question → top 5 chunks with book and pages (`search.py`, 6–9 ms per question)
 - [ ] Later: a book filter for questions that name a book or author
-- [ ] Later: hybrid search (BM25 + embeddings) for exact terms like "top-k"
+- [ ] Later: hybrid search (BM25 + embeddings) for exact terms like "top-k" (moved to `search.md`)
 - [ ] Write ~50 test questions (book + pages for each answer): **72 drafted** in `eval/questions.jsonl` (16 hand-picked, 56 generated from random chunks), still to check by me in the PDFs
 - [x] Eval script: Hit@5 and MRR, per type and per book (`evaluate.py`; baseline bge-small: Hit@5 92%, MRR 0.79 on 71 questions)
 - [x] Fix the 3 label problems (g21 + Chollet 502–504, g38 + Chollet 368–370, g55 + Dixon 422–423 and 512–513)
