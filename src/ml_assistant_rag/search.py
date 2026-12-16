@@ -3,10 +3,10 @@ import time
 from collections import defaultdict
 
 import numpy as np
-from sentence_transformers import SentenceTransformer, sentence_transformer
+from sentence_transformers import CrossEncoder, SentenceTransformer        # CHANGED: added CrossEncoder, removed sentence_transformer
 from rank_bm25 import BM25Okapi
 
-from ml_assistant_rag.config import EMBEDDING_MODEL, load_books
+from ml_assistant_rag.config import EMBEDDING_MODEL, RERANK_MODEL, SEARCH_METHOD, load_books   # CHANGED
 from ml_assistant_rag.embedder import load_vectors
 from ml_assistant_rag.processed_books import load_chunks
 
@@ -15,24 +15,33 @@ CANDIDATES = 50   # NEW: how many chunks each method hands to the hybrid merge
 RRF_K = 60        # NEW: the 60 in 1 / (60 + rank)
 RERANK_CANDIDATES = 20   # NEW: how many chunks the reranker re-scores
 
-# What each model wants in front of a question. Chunks get nothing in front.
-
+# What a model wants in front of a question, if it doesn't bring its own.        # CHANGED (comment)
+# Qwen3 models bring their own "query" prompt; bge-small needs this one. Chunks get nothing in front.
 QUERY_INSTRUCTIONS = {"BAAI/bge-small-en-v1.5": "Represent this sentence for searching relevant passages: "}
 
-def load_index():
+
+def load_model(model_name=EMBEDDING_MODEL):                                      # NEW
+    """The embedding model, with its instruction for questions as the 'query' prompt."""
+    model = SentenceTransformer(model_name)
+    if model_name in QUERY_INSTRUCTIONS:
+        model.prompts["query"] = QUERY_INSTRUCTIONS[model_name]
+    return model
+
+
+def load_index(model_name=EMBEDDING_MODEL):                                      # CHANGED: added model_name
     """All books' chunks and vectors in one table: row n of vectors is chunks[n]."""
     chunks = []
     vectors = []
     for book in load_books():
         book_chunks = load_chunks(book)
-        vectors.append(load_vectors(book, book_chunks))
+        vectors.append(load_vectors(book, book_chunks, model_name))              # CHANGED: added model_name
         chunks.extend(book_chunks)
     return chunks, np.vstack(vectors)
 
-def embed_question(model, question):
-    """The questions's vector, with the model's instruction in front."""
-    instruction = QUERY_INSTRUCTIONS.get(EMBEDDING_MODEL, "")
-    return model.encode([instruction + question], normalize_embeddings=True)[0]
+
+def embed_question(model, question):                                             # CHANGED
+    """The question's vector, with the model's 'query' prompt in front."""
+    return model.encode([question], prompt_name="query", normalize_embeddings=True)[0]
 
 def top_k(scores, chunks, k=TOP_K):                                  # NEW
     """The k chunks with the highest scores: a list of (score, chunk), best first."""
@@ -105,12 +114,14 @@ if __name__ == "__main__":
                  "What is the bias-variance tradeoff?",
                  "What is top-k retrieval?",
                  "What is augmented prompt?"]
-    model = SentenceTransformer(EMBEDDING_MODEL)
+    model = load_model()                                       # CHANGED: was SentenceTransformer(EMBEDDING_MODEL)
     chunks, vectors = load_index()
-    print(f"{EMBEDDING_MODEL} on {model.device}: {len(chunks)} chunks, vectors {vectors.shape}")
+    bm25 = build_bm25(chunks)                                  # NEW
+    reranker = CrossEncoder(RERANK_MODEL) if "rerank" in SEARCH_METHOD else None  # CHANGED
+    print(f"{SEARCH_METHOD} with {EMBEDDING_MODEL} on {model.device}: {len(chunks)} chunks")   # CHANGED
     for question in QUESTIONS:
         start = time.perf_counter()
-        results = dense_search(question, model, chunks, vectors)  # CHANGED: was search(...)
+        results = search(SEARCH_METHOD, question, model, bm25, reranker, chunks, vectors)   # CHANGED: was dense_search(...)
         ms = (time.perf_counter() - start) * 1000
         print(f"\n{question!r} ({ms:.0f} ms)")
         for score, chunk in results:

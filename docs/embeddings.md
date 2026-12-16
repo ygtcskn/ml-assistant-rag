@@ -278,6 +278,89 @@ questions.
 **Later:** a second eval for the final answers (correct? sticks to the chunks? right page
 citations?), probably graded by an LLM.
 
+## Comparing the three models
+
+`embedder.py` and `evaluate.py` now take the model name from the command line
+(`embedder Qwen/Qwen3-Embedding-0.6B`, `evaluate dense Qwen/Qwen3-Embedding-0.6B`), and each model's
+vectors go to their own folder. `search.py` gives every model its question instruction as the
+`query` prompt: Qwen3 brings its own, bge-small gets its instruction added (`load_model`).
+Check: bge-small `dense` still 96% / 0.84 after that change, so nothing broke.
+
+**Embedding all 2,835 chunks** (GPU, Qwen loads in bfloat16 by itself):
+
+| Model | Vector size | Time | Disk |
+|---|---:|---:|---:|
+| bge-small | 384 | ~8 s | ~4 MB |
+| Qwen3-0.6B | 1024 | 63 s (16 / 11 / 19 / 17) | 11 MB |
+| Qwen3-4B | 2560 | 308 s, ~5 min (105 / 47 / 83 / 73) | 28 MB |
+
+The 4B model fit on my 12 GB card with batch size 32, no memory errors.
+
+**Search quality, 71 questions, top 5:**
+
+| Model | `dense` Hit@5 / MRR | Rank 1..5, missed | `hybrid+rerank` Hit@5 / MRR | ms per question (dense / hybrid+rerank) |
+|---|---|---|---|---|
+| bge-small | 96% / 0.84 | 54, 7, 2, 3, 2 – 3 | 97% / 0.79 | 8 / ~160 |
+| Qwen3-0.6B | **99%** / 0.85 | 53, 10, 4, 3, 0 – 1 | 96% / 0.80 | 30 / 183 |
+| Qwen3-4B | **99% / 0.88** | **56**, 10, 3, 0, 1 – 1 | 94% / 0.79 | 40 / 192 |
+
+- **Both Qwen models alone find 70 of 71.** Qwen3-0.6B misses only h07 (numbers), Qwen3-4B
+  misses only g09 (sequence models). bge-small's misses g03 (`predict()`) and g37 (the
+  Exercises trap) are both found by Qwen.
+- **Qwen3-4B puts the answer highest:** MRR 0.88, 56 of 71 at rank 1, how-to MRR 1.00, Géron
+  0.92 (bge 0.70). Qwen3-0.6B is close (0.85).
+- **The big surprise: with Qwen, hybrid + rerank is worse than dense alone** (96% / 94% vs 99%).
+  The reranker and BM25 bring back the same misses for every model: g12, g30, g09, and g17 for
+  4B. The reranker scored the right chunk low for g30 and g17 (all candidates ≤ 0.11), and for
+  g12 it prefers Géron's ensemble chapter (probably a label problem). So with a good embedding
+  model, **the reranker becomes the weak link** (on my questions and labels).
+- **Weak spots of Qwen:** the question that names authors ("How do Chollet and Huyen describe
+  RAG?") drops to rank 3 (bge: rank 1); facts are a bit lower with 0.6B (MRR 0.67).
+- **Unanswerable question:** best score 0.47 (0.6B) / 0.43 (4B), real misses' top scores around
+  0.63–0.67. Lower than bge's 0.733, but still no clear gap for a threshold.
+- **Cost:** 4B vs 0.6B = same Hit@5, +0.03 MRR (about 2 questions moved up), for 5× the
+  embedding time, 2.5× the disk, ~8 GB instead of ~1–2 GB of GPU memory, and slower questions.
+- With 71 questions one question is 1.4 points, so 96% vs 99% is 68 vs 70 questions: real, but
+  small. The gap between the methods is clearer than the gap between the two Qwen models.
+
+### Every model with every method
+
+To see whether BM25 or the reranker is the problem, I also ran `hybrid` and `dense+rerank` with
+both Qwen models. Hit@5 / MRR (missed), 71 questions:
+
+| Method | bge-small | Qwen3-0.6B | Qwen3-4B | Doesn't change with the model |
+|---|---|---|---|---|
+| `dense` | 96% / 0.84 (3) | **99% / 0.85 (1)** | **99% / 0.88 (1)** | |
+| `hybrid` | 93% / 0.83 (5) | 94% / 0.86 (4) | 94% / 0.85 (4) | |
+| `dense+rerank` | 94% / 0.78 (4) | 97% / 0.82 (2) | 96% / 0.82 (3) | |
+| `hybrid+rerank` | 97% / 0.79 (2) | 96% / 0.80 (3) | 94% / 0.79 (4) | |
+| `bm25` | | | | 90% / 0.76 (7) |
+| `bm25+rerank` | | | | 92% / 0.77 (6) |
+
+ms per question: dense 8 / 30 / 40, hybrid ~20 / 35 / 45, anything with rerank ~155–192.
+
+**What each part costs with Qwen** (compared to dense alone):
+- **BM25 (equal weight in hybrid) costs g09, g12, g17 and g35, with every model.** These are
+  exactly the 4 questions BM25 alone misses: its wrong chunks push the right ones out of the top 5.
+  Hybrid does put the most answers at rank 1 (57 with 0.6B, the highest of all runs), so its MRR
+  stays high (0.86), but it finds fewer.
+- **The reranker costs g12 and g30, with every model** (+ g09 with 4B). For g30 it scores every
+  candidate ≤ 0.11, whatever search found; for g12 it prefers other chunks (Géron's GPU page at
+  0.90, the ensemble chapter at 0.87). It also lowers MRR every time (0.85 → 0.82, 0.88 → 0.82).
+- **With the reranker on top, 0.6B and 4B give almost the same result** (0.82 MRR both): the
+  reranker decides the order, so the better embedding model barely matters any more.
+- **The reranker is great at one thing:** "nothing relevant". The unanswerable question gets
+  0.006 with rerank, real answers mostly 0.8–0.9.
+
+**So: with Qwen embeddings, adding BM25 or the reranker makes search worse on my questions.**
+Dense alone is the best and the simplest. (Some of the reranker's "misses" may be label gaps, like
+g12; checking the labels could narrow the gap, but not turn it around.)
+
+**Decision: Qwen3-Embedding-0.6B with plain dense search is my default** (`EMBEDDING_MODEL` and
+`SEARCH_METHOD = "dense"` in `config.py`). Best Hit@5 (99%, tied with 4B), MRR 0.85 (4B: 0.88,
+about 2 questions), 30 ms per question, ~2 GB of GPU memory, which leaves room for a local LLM
+later. Qwen3-4B stays the "best quality" option; bge-small the CPU-only option for a hosted demo.
+
 ## Still to do
 
 - [x] Install PyTorch with CUDA and check `torch.cuda.is_available()` (2.15.0+cu134, True)
@@ -293,5 +376,6 @@ citations?), probably graded by an LLM.
 - [ ] Check the rest of the questions in the PDFs
 - [ ] Skip Exercises and Appendix A (exercise answers) in the chunks (g37 hit the trap)
 - [ ] Save each eval run to a file, so runs can be compared side by side
-- [ ] Embed with Qwen3-Embedding-0.6B and Qwen3-Embedding-4B, and compare all three
+- [x] Embed with Qwen3-Embedding-0.6B and Qwen3-Embedding-4B, and compare all three (both Qwen 99% dense; 4B best MRR 0.88; hybrid + rerank worse than dense with Qwen)
+- [x] Decide the default model + method (`EMBEDDING_MODEL`, `SEARCH_METHOD`): Qwen3-0.6B, dense
 - [ ] Later: try an API model as a "best case" reference, and a reranker

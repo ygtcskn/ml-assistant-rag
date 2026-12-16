@@ -1,5 +1,6 @@
 import hashlib
 import json
+import sys          # NEW
 import time
 
 import numpy as np
@@ -53,20 +54,22 @@ def load_vectors(book, chunks, model_name=EMBEDDING_MODEL):
 
 
 if __name__ == "__main__":
-    model = SentenceTransformer(EMBEDDING_MODEL)
-    print(f"model: {EMBEDDING_MODEL}, on {model.device}, saving to {model_folder()}")
+    model_name = sys.argv[1] if len(sys.argv) > 1 else EMBEDDING_MODEL   # NEW: e.g. Qwen/Qwen3-Embedding-0.6B
+    model = SentenceTransformer(model_name)                               # CHANGED
+    folder = model_folder(model_name)                                     # NEW
+    print(f"model: {model_name}, on {model.device}, {model.dtype}, saving to {folder}")   # CHANGED
     total = 0
     for book in load_books():
         chunks = load_chunks(book)
         start = time.perf_counter()
         vectors = embed_chunks(model, chunks)
         seconds = time.perf_counter() - start
-        save_vectors(book, chunks, vectors)
-        loaded = load_vectors(book, chunks)
-        size = (model_folder() / f"{book_name(book)}.npy").stat().st_size
+        save_vectors(book, chunks, vectors, model_name)                   # CHANGED: added model_name
+        loaded = load_vectors(book, chunks, model_name)                   # CHANGED: added model_name
+        size = (folder / f"{book_name(book)}.npy").stat().st_size         # CHANGED: folder
         total += len(chunks)
         print(book["file"])
-        print(f"    {len(chunks)} chunks embeded in {seconds:.1f} s, vectors {vectors.shape}," 
-              f"{size / 1024**2:.1f} MB)")
-        print(f"    read back exactyl the same: {np.array_equal(loaded,  vectors)}")
-    print(f"{total} chunks in all")
+        print(f"    {len(chunks)} chunks embedded in {seconds:.1f} s, vectors {vectors.shape}, "
+              f"{size / 1024**2:.1f} MB")
+        print(f"    read back exactly the same: {np.array_equal(loaded, vectors)}")
+    print(f"{total} chunks in all")                                       # (outside the loop)

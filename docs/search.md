@@ -182,6 +182,35 @@ search (dense / BM25 / hybrid) → top 20 candidates → reranker → top 5
 best setup on my questions.** Dense alone is best at putting the answer at rank 1, and 20× faster.
 The differences are 1–3 questions out of 71, so checking the labels matters before deciding.
 
+**Decision (replaced later, see below): hybrid + rerank is my default search** (`SEARCH_METHOD` in `config.py`). It's what
+`search.py` uses and what `evaluate.py` runs without an argument; the other methods still work
+by name (`evaluate dense`).
+
+**Update after the model comparison (`embeddings.md`):** with Qwen3 embeddings, `dense` alone
+finds 70 of 71 (99%), and `hybrid+rerank` is worse (96% with 0.6B, 94% with 4B): the reranker
+drops g12, g30 and g17 for every model. So hybrid + rerank only helped because bge-small's dense
+search was the weaker part. The default has to be decided again.
+Every method with every model is in `embeddings.md` ("Every model with every method"): with Qwen,
+equal-weight BM25 costs the 4 questions BM25 itself misses (g09, g12, g17, g35), and the reranker
+costs g12 and g30, with every model. Dense alone is best.
+
+**Why hybrid didn't win, even though it's the usual recommendation:**
+- Hybrid helps most when the dense model is weak or doesn't know the domain, or when questions are
+  full of exact strings (function names, error messages, IDs, numbers). Strong modern embedding
+  models like Qwen3 already catch most of that (it found `predict()` and the numbers that bge missed).
+- My questions are mostly concept and how-to questions in my own words, and only 3 of 71 are
+  exact-term questions. That's where BM25 is weakest.
+- All four books are about ML, so the same words ("model", "training", "layer") are everywhere,
+  and BM25's word matches are noisy.
+- Plain RRF trusts BM25 as much as dense. Real systems often weight it lower, or use BM25 only to
+  add candidates for a reranker.
+- So hybrid is a safe default when you haven't measured. I measured, and for my books and
+  questions dense alone is better. If real users type exact names and errors, this can change:
+  more exact-term questions and weighted RRF would show it.
+
+**New decision: plain `dense` search with Qwen3-Embedding-0.6B is my default** (99% / 0.85).
+BM25, hybrid and the reranker stay in `search.py` and can still be run by name.
+
 ## To-do
 
 - [x] BM25 search + method choice in `evaluate.py`

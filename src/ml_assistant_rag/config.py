@@ -14,8 +14,9 @@ CONFIG_PATH = PROJECT_ROOT / "config" / "books.toml"
 BOOKS_DIR = PROJECT_ROOT / "data" / "books"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 EMBEDDINGS_DIR = PROJECT_ROOT / "data" / "embeddings"   # NEW: one folder per model inside
-EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"               # NEW: change this to switch models
-RERANK_MODEL = "BAAI/bge-reranker-base"     # NEW
+EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-0.6B"   # CHANGED: was BAAI/bge-small-en-v1.5
+RERANK_MODEL = "BAAI/bge-reranker-base"
+SEARCH_METHOD = "dense"                         # CHANGED: was hybrid+rerank
 
 ##### Load book details from config: books.toml
 
