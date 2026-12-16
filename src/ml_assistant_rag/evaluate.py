@@ -1,10 +1,11 @@
 import json
 import sys
-
+import time                                                                 # NEW
 from collections import defaultdict
-from sentence_transformers import SentenceTransformer
 
-from ml_assistant_rag.config import EMBEDDING_MODEL, PROJECT_ROOT
+from sentence_transformers import CrossEncoder, SentenceTransformer         # CHANGED: added CrossEncoder
+
+from ml_assistant_rag.config import EMBEDDING_MODEL, PROJECT_ROOT, RERANK_MODEL   # CHANGED: added RERANK_MODEL
 from ml_assistant_rag.search import TOP_K, build_bm25, load_index, search
 
 QUESTIONS_PATH = PROJECT_ROOT / "eval" / "questions.jsonl"
@@ -54,9 +55,14 @@ if __name__ == "__main__":
     chunks, vectors = load_index()
     bm25 = build_bm25(chunks)
 
+    reranker = CrossEncoder(RERANK_MODEL) if "rerank" in method else None   # NEW: only load it when needed
+
     scored = [q for q in questions if q["answers"]] # questions with known answer
     unanswerable = [q for q in questions if not q["answers"]]
-    results = {q["id"]: search(method, q["question"], model, bm25, chunks, vectors) for q in questions}  # CHANGED
+    start = time.perf_counter()  # NEW
+    results = {q["id"]: search(method, q["question"], model, bm25, reranker, chunks, vectors) for q in
+               questions}  # CHANGED: added reranker
+    ms_per_question = (time.perf_counter() - start) * 1000 / len(questions)  # NEW
     ranks = {q["id"]: first_right_rank(results[q["id"]], q["answers"]) for q in scored}
 
     groups = defaultdict(list) # group name: ranks of its questions
@@ -68,6 +74,7 @@ if __name__ == "__main__":
         groups[f"type: {q['type']}"].append(rank)
 
     print(f"{method} ({EMBEDDING_MODEL}), top {TOP_K}, {len(scored)} questions with an answer")  # CHANGED
+    print(f"{ms_per_question:.0f} ms per question")                                               # NEW
     print(f"{'':28}{'questions':>10}{'Hit@' + str(TOP_K):>8}{'MRR':>7}")
     for name in sorted(groups, key=lambda name: (name != "all", name)):  # "all" first, then A-Z
         group_ranks = groups[name]

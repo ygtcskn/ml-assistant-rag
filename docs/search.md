@@ -130,6 +130,58 @@ only change is the 3 fixed answers.
 - **How much this means:** 71 questions, so one question = 1.4 points. Dense vs hybrid is 68 vs 66
   questions found, a small difference. Hybrid didn't help here, but it also isn't much worse.
 
+## Reranking (second stage)
+
+A reranker is a **cross-encoder**: it reads the question and one chunk *together* and gives one
+relevance score. Much more careful than comparing two vectors made separately (bi-encoder, my
+dense search), but it can't be precomputed, so it only runs on a few candidates:
+
+search (dense / BM25 / hybrid) → top 20 candidates → reranker → top 5
+
+- **Model: `BAAI/bge-reranker-base`** (~280M, same family as my embedding model, local and free;
+  `RERANK_MODEL` in `config.py`). Options I looked at: small MiniLM cross-encoders (faster,
+  weaker), `bge-reranker-v2-m3` (8k tokens, slower), Qwen3-Reranker (with the Qwen3 comparison
+  later), API rerankers (would send book text out), an LLM as judge (later).
+- **`RERANK_CANDIDATES = 20`**: how many chunks the first search hands to the reranker.
+- Any method can be reranked by adding `+rerank`: `dense+rerank`, `bm25+rerank`,
+  `hybrid+rerank`.
+- It reads at most 512 tokens of question + chunk, so the end of a long chunk can be cut off.
+- The eval now also prints **ms per question**, because speed is the price of reranking.
+
+### Results with bge-reranker-base (top 20 → top 5, on the GPU)
+
+| Method | Hit@5 | MRR | Rank 1..5 | Missed | ms per question |
+|---|---:|---:|---|---:|---:|
+| Dense | 96% | **0.84** | 54, 7, 2, 3, 2 | 3 | 6–9 (from my search runs) |
+| Dense + rerank | 94% | 0.78 | 47, 12, 4, 3, 1 | 4 | 154 |
+| BM25 + rerank | 92% | 0.77 | 47, 11, 4, 2, 1 | 6 | 154 |
+| **Hybrid + rerank** | **97%** | 0.79 | 47, 13, 4, 3, 2 | **2** | 158 |
+
+- **Hybrid + rerank finds the most: 69 of 71** (only g12 and g30 missed). Hybrid's candidates
+  are the widest net, and the reranker sorts out BM25's wrong chunks that hurt plain hybrid.
+  All 4 questions plain hybrid lost came back, and h07 (numbers) was found too.
+- **But the reranker makes MRR worse everywhere** (0.84 → 0.77–0.79): fewer right chunks at
+  rank 1 (54 → 47). It finds more right chunks, but puts them a bit lower.
+  - Definition MRR 1.00 → 0.75–0.78, formula 0.78 → 0.68.
+  - Part of this is probably my labels: each question has one or two answer locations, so when
+    the reranker puts another chunk that also answers the question at rank 1 (a summary, the
+    other book, the next page) it counts as wrong. E.g. g12: Géron's chapter 7 intro (p. 189) at
+    rank 2, g40: Géron pp. 634–635 right next to the labelled 637–638.
+- **Code questions: 100% and MRR 1.00 with rerank** (dense: 83%, 0.67). The reranker reads
+  the code names in the question and the chunk together.
+- **New misses the reranker made:** g30 (accuracy with skewed classes) was found by dense but
+  the reranker gave it a low score; every candidate scored low (≤ 0.11). Maybe the relevant part
+  is near the end of a long chunk and cut off at 512 tokens: to check.
+- **Reranker scores are spread out (0 to 1):** right answers often 0.8–0.9, the unanswerable
+  question only 0.008–0.086 (dense: 0.733, like a real match). So a threshold for "nothing
+  relevant" might work with a reranker, but some real questions scored low too (g17, g30 ≈ 0.1).
+- **Speed:** ~155 ms per question instead of 6–9 ms, about 20× slower, but still fast enough for
+  one question at a time.
+
+**So far:** for RAG, Hit@5 matters most (all 5 chunks go to the LLM), so **hybrid + rerank is the
+best setup on my questions.** Dense alone is best at putting the answer at rank 1, and 20× faster.
+The differences are 1–3 questions out of 71, so checking the labels matters before deciding.
+
 ## To-do
 
 - [x] BM25 search + method choice in `evaluate.py`
@@ -139,4 +191,7 @@ only change is the 3 fixed answers.
 - [ ] Maybe: weighted RRF (less weight for BM25). Careful: tuning the weight on the same 71
       questions would just fit these questions, so I'd need more questions or a separate set
 - [ ] Compare per type and per book: which questions each method wins or loses
-- [ ] Later: save each run to a file, a reranker, a book filter, skip Exercises/Appendix A
+- [x] Reranker (bge-reranker-base) on dense, BM25 and hybrid: Hit@5, MRR and ms per question (hybrid + rerank 97% / 0.79, ~155 ms)
+- [ ] Check labels where the reranker's rank 1 counts as wrong (g12 + Géron p. 189, g40 + pp. 634–635, definitions)
+- [ ] g30: why did the reranker drop it? (512-token cut-off? try `bge-reranker-v2-m3`, which reads 8k tokens)
+- [ ] Later: save each run to a file, a book filter, skip Exercises/Appendix A

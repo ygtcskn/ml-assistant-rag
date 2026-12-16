@@ -13,6 +13,7 @@ from ml_assistant_rag.processed_books import load_chunks
 TOP_K = 5
 CANDIDATES = 50   # NEW: how many chunks each method hands to the hybrid merge
 RRF_K = 60        # NEW: the 60 in 1 / (60 + rank)
+RERANK_CANDIDATES = 20   # NEW: how many chunks the reranker re-scores
 
 # What each model wants in front of a question. Chunks get nothing in front.
 
@@ -74,8 +75,20 @@ def hybrid_search(question, model, bm25, chunks, vectors, k=TOP_K):      # NEW
     return [(fused[chunk_id], by_id[chunk_id]) for chunk_id in best]
 
 
-def search(method, question, model, bm25, chunks, vectors, k=TOP_K):
-    """Run one search method by name."""
+def rerank(question, results, reranker, k=TOP_K):                       # NEW
+    """Re-score the candidates with a cross-encoder (question + chunk read together), keep the k best."""
+    pairs = [(question, chunk["text"]) for score, chunk in results]
+    scores = reranker.predict(pairs)   # one score per candidate
+    best = np.argsort(scores)[::-1][:k]
+    return [(float(scores[i]), results[i][1]) for i in best]
+
+
+def search(method, question, model, bm25, reranker, chunks, vectors, k=TOP_K):   # CHANGED: added reranker
+    """Run one search method by name. 'dense+rerank' = dense's top 20, re-scored by the reranker."""
+    if method.endswith("+rerank"):                                                # NEW
+        first = method.removesuffix("+rerank")
+        candidates = search(first, question, model, bm25, reranker, chunks, vectors, RERANK_CANDIDATES)
+        return rerank(question, candidates, reranker, k)
     if method == "dense":
         return dense_search(question, model, chunks, vectors, k)
     if method == "bm25":
