@@ -1,5 +1,6 @@
-import time
 import re
+import time
+from collections import defaultdict
 
 import numpy as np
 from sentence_transformers import SentenceTransformer, sentence_transformer
@@ -10,6 +11,8 @@ from ml_assistant_rag.embedder import load_vectors
 from ml_assistant_rag.processed_books import load_chunks
 
 TOP_K = 5
+CANDIDATES = 50   # NEW: how many chunks each method hands to the hybrid merge
+RRF_K = 60        # NEW: the 60 in 1 / (60 + rank)
 
 # What each model wants in front of a question. Chunks get nothing in front.
 
@@ -58,13 +61,29 @@ def bm25_search(question, bm25, chunks, k=TOP_K):                    # NEW
     return top_k(scores, chunks, k)
 
 
-def search(method, question, model, bm25, chunks, vectors, k=TOP_K):  # NEW
+def hybrid_search(question, model, bm25, chunks, vectors, k=TOP_K):      # NEW
+    """Run dense and BM25, merge their rankings with reciprocal rank fusion (RRF)."""
+    fused = defaultdict(float)   # chunk id -> RRF score
+    by_id = {}                   # chunk id -> chunk
+    for results in (dense_search(question, model, chunks, vectors, CANDIDATES),
+                    bm25_search(question, bm25, chunks, CANDIDATES)):
+        for rank, (score, chunk) in enumerate(results, start=1):
+            fused[chunk["id"]] += 1 / (RRF_K + rank)
+            by_id[chunk["id"]] = chunk
+    best = sorted(fused, key=fused.get, reverse=True)[:k]
+    return [(fused[chunk_id], by_id[chunk_id]) for chunk_id in best]
+
+
+def search(method, question, model, bm25, chunks, vectors, k=TOP_K):
     """Run one search method by name."""
     if method == "dense":
         return dense_search(question, model, chunks, vectors, k)
     if method == "bm25":
         return bm25_search(question, bm25, chunks, k)
+    if method == "hybrid":                                            # NEW
+        return hybrid_search(question, model, bm25, chunks, vectors, k)
     raise ValueError(f"unknown search method: {method!r}")
+
 
 if __name__ == "__main__":
     QUESTIONS = ["What retrieval-augmented generation?",

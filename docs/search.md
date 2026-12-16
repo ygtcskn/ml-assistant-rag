@@ -43,6 +43,12 @@ that changes between runs is the search method:
 
 - One `search(method, ...)` function in `search.py` picks the method by name, so `evaluate.py`
   runs any method with the same code: `uv run python -m ml_assistant_rag.evaluate bm25`.
+- Hybrid settings are standard defaults, not tuned on my books:
+  - `RRF_K = 60`: from the RRF paper (Cormack et al., 2009); also the default in Elasticsearch
+    and LangChain. Each list gives 1 / (60 + rank), so rank 1 is worth only ~1.8× rank 50:
+    a chunk both methods half-like beats one only a single method really likes.
+  - `CANDIDATES = 50`: each method hands its top 50 to the merge. No single standard (20–100 is
+    usual); big enough for second chances (g03 was below 5 in both lists and still won).
 - Simple tokenizer for BM25: lowercase, split on anything that isn't a letter, digit or `_`.
   No stop-word removal or stemming for now (BM25's word weights already make "the" and "how"
   count for almost nothing). Can try them later and measure.
@@ -55,7 +61,7 @@ that changes between runs is the search method:
 |---|---:|---:|---|---:|
 | Dense (bge-small) | **96%** | **0.84** | 54, 7, 2, 3, 2 | 3 |
 | BM25 | 90% | 0.76 | 47, 9, 3, 4, 1 | 7 |
-| Hybrid (RRF) | | | | |
+| Hybrid (RRF) | 93% | 0.83 | 54, 6, 4, 1, 1 | 5 |
 
 **Dense is the new baseline: 96%, MRR 0.84.** Same search as the first baseline (92%, 0.79), the
 only change is the 3 fixed answers.
@@ -98,11 +104,39 @@ only change is the 3 fixed answers.
 - BM25 scores (16–53 here) are not on a 0–1 scale, and the unanswerable question's best score
   (18.3) is in the same range as real answers, so no threshold there either.
 
+### Hybrid (RRF, top 50 from each, k = 60)
+
+**Hybrid is not better than dense alone: 93% vs 96% Hit@5, MRR 0.83 vs 0.84.**
+
+| Question | Dense | BM25 | Hybrid |
+|---|---|---|---|
+| g03: `predict()` instead of calling the model | miss | miss | **hit** |
+| g37: fully connected layers for large images | miss | hit | **hit** |
+| h07: 10B model memory in 16-bit | miss | hit | miss |
+| g09: sequence model for text | hit | miss | miss |
+| g12: combine several models' predictions | hit | miss | miss |
+| g17: what could stop models getting bigger | hit | miss | miss |
+| g35: deep network faster at prediction time | hit | miss | miss |
+| g34, g52 | hit | miss | hit |
+
+- **Gained 2:** g37 (BM25's find came through), and g03, which **neither method found alone**:
+  the right chunk was lower than 5 in both lists, but high enough in both to add up.
+- **Lost 4 that dense found** (g09, g12, g17, g35). All are questions where BM25 failed: its wrong
+  chunks got as much weight as dense's right ones and pushed them out of the top 5.
+- **h07 still missed:** BM25 found it, dense didn't, and one list's vote wasn't enough.
+- Code got better (100%, MRR 0.78), how-to fell to BM25's level (71%).
+- **Why:** plain RRF gives both lists the same weight, but on my questions BM25 is clearly the
+  weaker method (90% vs 96%). With only 5 places, every wrong chunk BM25 pushes up costs a right one.
+- **How much this means:** 71 questions, so one question = 1.4 points. Dense vs hybrid is 68 vs 66
+  questions found, a small difference. Hybrid didn't help here, but it also isn't much worse.
+
 ## To-do
 
 - [x] BM25 search + method choice in `evaluate.py`
 - [x] Run dense again with the fixed answers (the new baseline) and BM25, fill in the table (dense 96% / 0.84, BM25 90% / 0.76)
 - [ ] Check g12: is Géron's chapter 7 intro (p. 189) also a right answer?
-- [ ] Hybrid search with RRF, run it, fill in the table
+- [x] Hybrid search with RRF, run it, fill in the table (93% / 0.83, not better than dense)
+- [ ] Maybe: weighted RRF (less weight for BM25). Careful: tuning the weight on the same 71
+      questions would just fit these questions, so I'd need more questions or a separate set
 - [ ] Compare per type and per book: which questions each method wins or loses
 - [ ] Later: save each run to a file, a reranker, a book filter, skip Exercises/Appendix A
