@@ -115,6 +115,59 @@ Result:
   384 × 4 bytes = 1.5 KB per chunk).
 - Saved and read back exactly the same in all four books.
 
+## A map of the embedding space (`plot_embeddings.py`)
+
+384 numbers can't be drawn, so `scripts/plot_embeddings.py` squashes all 2,835 vectors to 2 with
+**t-SNE** (scikit-learn, `metric="cosine"`, `init="pca"`, `perplexity=30`, `random_state=42`)
+and saves an interactive plotly map to `data/plots/<model>_tsne.html`: one dot per chunk,
+coloured by book, with chapter, section, pages and the chunk's start on hover. The map is in
+`data/` because it holds the books' text.
+
+- PCA keeps the 2 directions where vectors differ most (clusters overlap), t-SNE keeps
+  neighbours (good for seeing groups), UMAP is similar to t-SNE but needs another package.
+- **t-SNE keeps neighbours, not distances:** dots close together are similar, but the distance
+  between clusters and their sizes mean little.
+- `plotly.express` needs pandas. Added numpy, plotly, pandas and scikit-learn as dependencies.
+
+## First search over all books (`search.py`)
+
+`src/ml_assistant_rag/search.py`:
+- `load_index()` loads every book's chunks and vectors (with the fingerprint check) into one
+  table: 2,835 rows, row *n* = `chunks[n]`.
+- `QUERY_INSTRUCTIONS`: what each model wants in front of a question (bge's "Represent this
+  sentence for searching relevant passages: "), so the Qwen models can get their own later.
+- `search(question, model, chunks, vectors, k=5)`: `vectors @ question_vector`, then the 5
+  highest scores (`np.argsort(...)[::-1][:5]`). Returns `(score, chunk)` pairs, best first.
+  **Top-k**, not a score threshold (bge's scores are squeezed together, a threshold would need
+  tuning per model).
+
+First try with 6 questions:
+
+| Question | Top 5 | Scores |
+|---|---|---|
+| What (is) retrieval-augmented generation? | Chollet 16.4 "Going further with LLMs" (pp. 501–502), then 4 chunks from Huyen's "RAG" section, incl. its opening chunk | 0.795 – 0.743 |
+| How do Chollet and Huyen describe RAG? | **All 5 from Huyen**, one off topic ("When to Finetune") | 0.607 – 0.556 |
+| How does batch normalization work? | Chollet 9.3 "Batch normalization" ×2, a Chollet code chunk, Géron's Batch Norm chunks ×2 | 0.885 – 0.814 |
+| What is the bias-variance tradeoff? | Dixon "5 The Bias–Variance Tradeoff" (heading chunk), Dixon 4, Géron "Learning Curves", 2 weaker Dixon time-series chunks | 0.847 – 0.688 |
+| What is top-k retrieval? | Huyen "RAG" ×3, Chollet mini-GPT (a code/sample chunk), Géron attention (keys matrix) | 0.702 – 0.687 |
+| What is augmented prompt? | Huyen prompting chunks ×3, Chollet "limitations of deep learning" ×2 | 0.724 – 0.686 |
+
+- **Fast:** 253 ms for the first question (warming up), then **6–9 ms** per question.
+- **Clear questions work well and find both books:** RAG (Chollet + Huyen), batch normalization
+  (Chollet + Géron), bias–variance (Dixon + Géron). Clear hits score about **0.79–0.89**.
+- **Chunks that start with their section heading often win** (Chollet 9.3, Dixon's
+  bias–variance section, Huyen's RAG opening). Keeping headings with their text (chunking v2,
+  step 3) pays off.
+- **Author names don't work.** "How do Chollet and Huyen describe RAG?" returned only Huyen, with
+  low scores (~0.56–0.61), and an off-topic chunk. The chunk texts don't say who wrote them, so
+  the names in the question are just noise. Asking about a book should use the `book` field
+  (a filter), not the embedding.
+- **Unsure results have flat, lower scores** (~0.69–0.72 for "top-k retrieval" and "augmented
+  prompt", #1 and #5 almost equal). "top-k" pulled in unrelated things that share words (keys in
+  attention, a text-generation sample). Exact terms like this are where keyword search (BM25)
+  could help: hybrid search later.
+- A typo ("What retrieval-augmented generation?", no "is") made no difference.
+
 ## Options I looked at
 
 - **Local models** (free, private, run with `sentence-transformers`): the bge family (small,
@@ -148,6 +201,10 @@ medium and big ones come later, when I compare all three.
   Chollet).
 - Store each answer as **book + a short quote**, not as a chunk id, so the test set still works
   when I change the chunking (overlap, other sizes).
+  **Changed (2026-12-16): book + printed page range instead of a quote.** A retrieved chunk is a
+  hit if it's from the right book and its pages overlap the answer's pages. Easier to look up in
+  the PDF, survives re-chunking too, and with no book text in the file it can be in git
+  (`eval/questions.jsonl`). A bit loose when a page has more than one topic.
 
 **Metrics** (top 5 chunks per question):
 - **Hit@5:** was a right chunk in the top 5? (e.g. 41 of 50 = 82%)
@@ -172,8 +229,10 @@ citations?), probably graded by an LLM.
 - [x] Install `sentence-transformers` and count the tokens of every chunk with bge-small's tokenizer (how many over 512?) (404 of 2,988: 190 / 8 / 147 / 59; 1.35–1.64 tokens per word)
 - [x] Decide what to do about the chunks over 512 tokens (pack by tokens: chunking version 2 in `chunking.md`; now 2,835 chunks after all of version 2, 0 over 512)
 - [x] Embed all chunks with bge-small and save the vectors (folder per model, model name as a setting) (2,835 chunks in ~8 s, ~4 MB, fingerprint check)
-- [ ] A simple search: question → top 5 chunks with book and pages
-- [ ] Write ~50 test questions (book + short quote for each answer)
+- [x] A simple search: question → top 5 chunks with book and pages (`search.py`, 6–9 ms per question)
+- [ ] Later: a book filter for questions that name a book or author
+- [ ] Later: hybrid search (BM25 + embeddings) for exact terms like "top-k"
+- [ ] Write ~50 test questions (book + pages for each answer): **72 drafted** in `eval/questions.jsonl` (16 hand-picked, 56 generated from random chunks), still to check by me in the PDFs
 - [ ] Eval script: Hit@5 and MRR, per type and per book
 - [ ] Embed with Qwen3-Embedding-0.6B and Qwen3-Embedding-4B, and compare all three
 - [ ] Later: try an API model as a "best case" reference, and a reranker
