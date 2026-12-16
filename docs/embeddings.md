@@ -168,6 +168,61 @@ First try with 6 questions:
   could help: hybrid search later.
 - A typo ("What retrieval-augmented generation?", no "is") made no difference.
 
+## The test questions (`eval/questions.jsonl`)
+
+72 questions, one JSON object per line: `id`, `source`, `type`, `question`, `answers` (a list of
+`{book, pages: [first, last]}`, printed page numbers). 16 hand-picked (`h01`–`h16`: the first
+drafts, 3 exact-term questions, 1 cross-book question that names authors and 1 the books don't
+answer, with empty `answers`) and 56 generated (`g01`–`g56`): 14 random chunks per book, spread
+over the book, skipping References, Exercises, Summary, Appendix A and chunks that are mostly
+code or math; a question written for each chunk, its answer = that chunk's pages (`from_chunk`).
+Generated questions are probably a bit easier, because they were written while reading the chunk.
+No book text in the file, so it's in git. I still have to check them all in the PDFs.
+
+## Baseline: bge-small, top 5 (`evaluate.py`)
+
+`src/ml_assistant_rag/evaluate.py` runs every question through `search`, finds the rank of the
+first right chunk (`is_right`: same book and the chunk's pages overlap the answer's pages) and
+prints Hit@5 and MRR overall, per source, per book and per type, then the misses with the top 3
+chunks that came back instead, and the best score for the unanswerable question.
+
+| Group | Questions | Hit@5 | MRR |
+|---|---:|---:|---:|
+| **All** | **71** | **92%** | **0.79** |
+| Hand / generated | 15 / 56 | 93% / 91% | 0.90 / 0.76 |
+| Chollet / Huyen / Géron / Dixon | 15 / 20 / 16 / 16 | 93% / 90% / 88% / 94% | 0.75 / 0.85 / 0.66 / 0.85 |
+| Code | 6 | **67%** | **0.50** |
+| How-to | 7 | 86% | 0.64 |
+| Concept | 21 | 90% | 0.73 |
+| Fact | 6 | 83% | 0.72 |
+| Definition, comparison, exact-term, cross-book | 11, 4, 3, 2 | 100% | 1.00 |
+
+- **First right chunk at rank 1, 2, 3, 4, 5: 51, 7, 2, 3, 2**, missed 6. When search finds the
+  answer, it's usually at the top (51 of 65 at rank 1).
+- **Weakest: code (67%, MRR 0.50) and how-to.** Géron has the lowest MRR (0.66).
+- Surprises: the 3 exact-term questions and "How do Chollet and Huyen describe RAG?" all hit at
+  rank 1 (the author names didn't hurt this time, because the question is clear enough).
+
+**The 6 misses:**
+
+| Miss | What came back | Search failure or label problem? |
+|---|---|---|
+| h07: memory of a 10B model in 16-bit | the right section (Memory Bottlenecks) but pp. 323–325, not 328–329 | **Search:** the exact numbers ("10-billion", "16-bit") didn't count for much |
+| g03: why `predict()` instead of calling the model | unrelated chunks | **Search:** a code name (`predict()`); keyword search should catch it |
+| g37: why not fully connected layers for large images | Géron's chapter 14 **Exercises** (p. 496) and its **answer in Appendix A** (p. 739) | **Search:** the Exercises trap from `data_notes.md`, exactly as predicted |
+| g21: chain-of-thought prompting | Chollet pp. 502–504 (16.4), then Huyen pp. 230–231 | **Label:** Chollet 502–503 also explains chain-of-thought; the answer list is missing it |
+| g38: LSTM instead of SimpleRNN in Keras | Chollet 13.3 pp. 368–370 (LSTM in Keras) | **Label:** Chollet answers it too |
+| g55: how IRL is used in finance | Dixon chapter 11's introduction (pp. 419–423) and summary (pp. 512–513) | **Label:** the question is broad; those pages are about IRL in finance too |
+
+- So **3 real search failures** (numbers, a code name, Exercises), and **3 label problems** to fix
+  in the questions file (add the other answers, or make g55 narrower).
+- **Labels fixed after this run:** g21 + Chollet pp. 502–504, g38 + Chollet pp. 368–370, g55 +
+  Dixon pp. 422–423 and 512–513. The numbers above are from before the fix; the next run is the
+  corrected baseline.
+- **The unanswerable question scored 0.733** (best: Chollet's RNN chunk). Real answers that were
+  found weakly scored about the same (0.68–0.77), so **a score threshold can't tell "nothing
+  relevant" from "weak match"** with bge-small. Top-k it stays.
+
 ## Options I looked at
 
 - **Local models** (free, private, run with `sentence-transformers`): the bge family (small,
@@ -233,6 +288,10 @@ citations?), probably graded by an LLM.
 - [ ] Later: a book filter for questions that name a book or author
 - [ ] Later: hybrid search (BM25 + embeddings) for exact terms like "top-k"
 - [ ] Write ~50 test questions (book + pages for each answer): **72 drafted** in `eval/questions.jsonl` (16 hand-picked, 56 generated from random chunks), still to check by me in the PDFs
-- [ ] Eval script: Hit@5 and MRR, per type and per book
+- [x] Eval script: Hit@5 and MRR, per type and per book (`evaluate.py`; baseline bge-small: Hit@5 92%, MRR 0.79 on 71 questions)
+- [x] Fix the 3 label problems (g21 + Chollet 502–504, g38 + Chollet 368–370, g55 + Dixon 422–423 and 512–513)
+- [ ] Check the rest of the questions in the PDFs
+- [ ] Skip Exercises and Appendix A (exercise answers) in the chunks (g37 hit the trap)
+- [ ] Save each eval run to a file, so runs can be compared side by side
 - [ ] Embed with Qwen3-Embedding-0.6B and Qwen3-Embedding-4B, and compare all three
 - [ ] Later: try an API model as a "best case" reference, and a reranker
