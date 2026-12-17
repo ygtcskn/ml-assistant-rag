@@ -127,9 +127,9 @@ every time.)
 citing is sloppy (all at the end), and a missing square root goes straight into the answer.
 
 **GNN question (not in the books), with RAG:** it refused: "I couldn't find this in the source
-material." Same 5 unrelated sources as with 0.8b. That's the right answer, though not the exact
-sentence I asked for ("…in the books"). When I score refusals with a script later, it shouldn't
-check for that exact sentence (e.g. look for "couldn't find").
+material." Same 5 unrelated sources as with 0.8b. That's the right answer, word for word the
+sentence in my prompt (my `PROMPT_TEMPLATE` says "…in the source material", not "…in the books").
+The eval script still looks only for "couldn't find", so small changes in wording don't matter.
 
 **GNN question, without RAG:** a long tutorial again (message, aggregate, update, a GCN-style
 formula with the normalized adjacency matrix), cut off at 500 tokens. Not checked.
@@ -211,13 +211,63 @@ clean structure, refuses when it should.
 Two questions were enough to see the big jumps (0.8b → 2b → 4b). From 4b up the differences are
 small, so to compare 9b with Claude and GPT I need an answer eval with more questions.
 
+## Answer eval questions (drafted by Claude, to check)
+
+To give every LLM a score I need more than two questions. Claude drafted them (2026-12-17);
+I still have to check them against the PDFs, like I did with `questions.jsonl`.
+
+**`eval/questions.jsonl`** stays the one list of questions. Four new unanswerable ones were
+added after h16 (GNN), on topics that sound like the books but aren't in them. Claude searched
+the chunks for each topic first: no hits.
+- h17 normalizing flows, h18 DP-SGD / differential privacy, h19 label smoothing, h20 conformal
+  prediction.
+- The search eval skips questions with no answers, so Hit@5 and MRR don't change; the
+  "unanswerable" part of its output just lists 5 questions now instead of 1.
+
+**`eval/answer_eval.jsonl`** (new): which questions the answer eval uses, and for each one the
+**key points** a correct answer must contain, in my own words (no quotes from the books, so it
+can go in git).
+- 21 questions: 16 answerable + the 5 unanswerable (their key points are empty, the right answer
+  is a refusal).
+- The 16 answerable ones: h01, h02, h03, h05, h06, h07, h08, h09, h10, h11, h13, g03, g30, g41,
+  g43, g47. Types: definition, formula, code, concept, comparison, fact, advice, exact-term,
+  how-to, cross-book. Books: Huyen 5, Géron 5, Chollet 4, Dixon 4.
+- h07 (memory of a 10B model) is in on purpose: dense search misses its chunk, so it shows what
+  the LLM does when the answer isn't in the passages. Its row has a `note` saying a refusal is
+  fine too.
+- g47 (ROC curve): Dixon's text defines the false positive rate as a fraction of *positive*
+  samples, but the formula FP/(FP+TN) is about negatives. The key point uses the formula.
+
+## Answer eval, first run (qwen3.5:9b)
+
+`uv run python -m ml_assistant_rag.evaluate_answers qwen3.5:9b`: 21 questions in 71 s (answers
+~2–9 s, refusals under 2 s).
+
+- Refusal right: **20/21**. All 5 unanswerable questions refused.
+- Right source cited: **15/15** of the answered ones; bad citation numbers: 0.
+- Sentences with a `[n]`: 77% on average, lowest h02 25% and h03 58%. **This number was wrong**:
+  9b often puts the citation after the full stop ("…in the node. [1]"), and my sentence split cut
+  the `[1]` off into its own piece, so the sentence counted as uncited. h02 really cites every
+  sentence. Fixed in the script (don't split before a `[n]`).
+- **Rerun after the fix:** same answers (temperature 0), same 20/21 and 15/15, 68 s. Sentences
+  with a `[n]`: **80%** (h02 25% → 75%). What's still "uncited" is mostly fine: h02's one
+  uncited sentence is a lead-in ending in ":" right before the cited formula, and h03's are the
+  lines of its code example plus "Example code illustrating this process:". So this number is a
+  rough signal: it punishes code blocks and lead-ins. 2b's "all citations at the end" would still
+  show up as a low share.
+- **h07 is the one miss, and a bad one.** Search didn't find the right chunk, so the right answer
+  was a refusal. Instead 9b answered: "10 billion × 2 bytes = 20 billion bytes, which is
+  equivalent to **10 GB** [3]". The book says 20 GB. So it did the maths in its head, got the last
+  step wrong, and cited [3] (Huyen chunk 0063, not the memory page) as if the book said it.
+  Without the eval I would never have seen this one.
+
 ## Still to do
 
 - [ ] Check the citations of the first run in the PDFs
 - [ ] Ask a question the books don't cover (GNN message passing): does it say "I couldn't find
       this in the books"?
 - [ ] Start the ladder with `qwen3.5:0.8b`
-- [ ] Build a small answer eval (~15 questions) so the models get a score, not just my
-      impression
+- [ ] Check the key points in `eval/answer_eval.jsonl` against the PDFs
+- [ ] Build the answer eval script so the models get a score, not just my impression
 - [ ] Without RAG gets cut off at 500 tokens; it doesn't matter for the comparison (I compare
       RAG answers), but keep it in mind

@@ -14,6 +14,10 @@
 {"id": "h14", "source": "hand", "type": "exact-term", "question": "How does term-based retrieval like TF-IDF and BM25 work?", "answers": [{"book": "huyen_ai-engineering_1e", "pages": [259, 260]}]}
 {"id": "h15", "source": "hand", "type": "exact-term", "question": "What is the difference between top-k and top-p sampling?", "answers": [{"book": "huyen_ai-engineering_1e", "pages": [93, 95]}]}
 {"id": "h16", "source": "hand", "type": "unanswerable", "question": "How does message passing work in graph neural networks?", "answers": []}
+{"id": "h17", "source": "hand", "type": "unanswerable", "question": "How do normalizing flows model a probability distribution?", "answers": []}
+{"id": "h18", "source": "hand", "type": "unanswerable", "question": "How does DP-SGD give differential privacy when training a model?", "answers": []}
+{"id": "h19", "source": "hand", "type": "unanswerable", "question": "How does label smoothing change the targets in a classification loss?", "answers": []}
+{"id": "h20", "source": "hand", "type": "unanswerable", "question": "How does conformal prediction build prediction intervals?", "answers": []}
 {"id": "g01", "source": "generated", "type": "definition", "question": "How is machine learning different from classical programming?", "answers": [{"book": "chollet_deep-learning-with-python_3e", "pages": [3, 4]}], "from_chunk": "chollet_deep-learning-with-python_3e-0006"}
 {"id": "g02", "source": "generated", "type": "code", "question": "Why do I have to call tape.watch() when I take the gradient with respect to a constant tensor in TensorFlow?", "answers": [{"book": "chollet_deep-learning-with-python_3e", "pages": [67, 68]}], "from_chunk": "chollet_deep-learning-with-python_3e-0081"}
 {"id": "g03", "source": "generated", "type": "code", "question": "Why should I use predict() instead of calling the model directly on new data?", "answers": [{"book": "chollet_deep-learning-with-python_3e", "pages": [101, 102]}], "from_chunk": "chollet_deep-learning-with-python_3e-0121"}
