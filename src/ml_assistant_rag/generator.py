@@ -1,0 +1,104 @@
+import sys
+
+import ollama
+from sentence_transformers import SentenceTransformer, CrossEncoder
+
+from ml_assistant_rag.config import LLM_MODEL, RERANK_MODEL, SEARCH_METHOD, load_books
+from ml_assistant_rag.processed_books import book_name
+from ml_assistant_rag.search import TOP_K, build_bm25, load_index, load_model, search
+
+NUM_CTX = 8192 # how much text the LLM reads at once (5 chunks = 2500 tokens plus prompt
+
+EMBEDDER = load_model()
+CHUNKS, VECTORS = load_index()
+BM25 = build_bm25(CHUNKS)
+RERANKER = CrossEncoder(RERANK_MODEL) if "rerank" in SEARCH_METHOD else None
+TITLES = {book_name(book): f"{book['author']}, {book['title']}" for book in load_books()}
+
+PROMPT_TEMPLATE = """You will be provided with numbered passages from machine learning books.
+Answer the question solely based on the provided passages. You might use more than one passage to make your answer.
+After each sentence, cite the passages you used with their numbers, like [1] or [1][3].
+If the passages do not answer the question, say: "I couldn't find this in the source material."
+
+<PASSAGES>
+{document}
+</PASSAGES>
+
+Question: {query}
+"""
+
+
+def generate_params_dict(prompt, temperature=None, role="user", top_p=None, max_tokens=500, model=LLM_MODEL):
+    """The settings for one LLM call, as a dictionary."""
+    kwargs = {"prompt": prompt, "role": role, "temperature": temperature,
+              "top_p": top_p, "max_tokens": max_tokens, "model": model}
+    return kwargs
+
+
+def generate_with_multiple_input(messages, top_p=None, temperature=None, max_tokens=500, model=LLM_MODEL):
+    """Send a list of messages to the local LLM.
+    Returns {'role': ..., 'content': ...} like the course."""
+    options = {"num_predict": max_tokens, "num_ctx": NUM_CTX}
+    if top_p is not None:
+        options["top_p"] = top_p
+    if temperature is not None:
+        options["temperature"] = temperature
+    response = ollama.chat(model=model, messages=messages, think=False, options=options)
+    return {"role": response.message.role, "content": response.message.content}
+
+def generate_with_single_input(prompt, role = "user", top_p=None, temperature=None, max_tokens=500, model=LLM_MODEL):
+    """One message in, one answer out."""
+    return generate_with_multiple_input([{"role": role, "content": prompt}], top_p=top_p, temperature=temperature, max_tokens=max_tokens, model=model)
+
+
+def get_relevant_data(query, top_k=TOP_K):
+    """The top_k most relevant chunks for the query, using our own search."""
+    results = search(SEARCH_METHOD, query, EMBEDDER, BM25, RERANKER, CHUNKS, VECTORS, top_k)
+    return [chunk for score, chunk in results]
+
+
+def format_relevant_data(relevant_data):
+    """The chunks as numbered passages, each with its book, pages and section, then tis text."""
+    formatted_documents = []
+    for number, chunk in enumerate(relevant_data, start=1):
+        formatted_document = (f"[{number}] Book: {TITLES[chunk['book']]}, "
+                              f"Pages: {chunk['first_page']}-{chunk['last_page']}, "
+                              f"Section: {chunk['section'] or chunk['chapter']}\n"
+                              f"{chunk['text']}")
+        formatted_documents.append(formatted_document)
+    return "\n\n".join(formatted_documents)
+
+
+def generate_final_prompt(query, top_k=TOP_K, use_rag=True, prompt=None):
+    """The prompt for the LLM: just the query, or the query with the relevant passages."""
+    if not use_rag:
+        return query
+    relevant_data = get_relevant_data(query, top_k=top_k)
+    retrieve_data_formatted = format_relevant_data(relevant_data)
+    if prompt is None:
+        prompt = PROMPT_TEMPLATE
+    return prompt.format(query=query, document=retrieve_data_formatted)
+
+
+def llm_call(query, top_k=TOP_K, use_rag=True, prompt=None):
+    """Ask the LLM, with or without RAG.
+    Returns the answer text.
+    """
+    prompt = generate_final_prompt(query, top_k, use_rag, prompt)
+    kwargs = generate_params_dict(prompt, temperature=0)
+    generated_response = generate_with_single_input(**kwargs)
+    return generated_response["content"]
+
+
+if __name__ == "__main__":
+    query = " ".join(sys.argv[1:]) or "How does batch normalization work?"
+    print(f"Query: {query}\n")
+
+    print("=== With RAG ===")
+    print(llm_call(query, use_rag=True))
+    print("\nSources:")
+    for number, chunk in enumerate(get_relevant_data(query), start=1):
+        print(f"  [{number}] {TITLES[chunk['book']]}, pp. {chunk['first_page']}-{chunk['last_page']}")
+
+    print("\n=== Without RAG ===")
+    print(llm_call(query, use_rag=False))

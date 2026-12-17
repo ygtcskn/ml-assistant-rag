@@ -9,6 +9,7 @@ def find_project_root():
             return folder
     raise FileNotFoundError("Could not find the project root (no pyproject.toml found)")
 
+
 PROJECT_ROOT = find_project_root()
 CONFIG_PATH = PROJECT_ROOT / "config" / "books.toml"
 BOOKS_DIR = PROJECT_ROOT / "data" / "books"
@@ -17,6 +18,7 @@ EMBEDDINGS_DIR = PROJECT_ROOT / "data" / "embeddings"   # NEW: one folder per mo
 EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-0.6B"   # CHANGED: was BAAI/bge-small-en-v1.5
 RERANK_MODEL = "BAAI/bge-reranker-base"
 SEARCH_METHOD = "dense"                         # CHANGED: was hybrid+rerank
+LLM_MODEL = "qwen3.5:9b"
 
 ##### Load book details from config: books.toml
 
