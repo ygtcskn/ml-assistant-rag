@@ -361,6 +361,18 @@ g12; checking the labels could narrow the gap, but not turn it around.)
 about 2 questions), 30 ms per question, ~2 GB of GPU memory, which leaves room for a local LLM
 later. Qwen3-4B stays the "best quality" option; bge-small the CPU-only option for a hosted demo.
 
+**Check after switching:** `evaluate` with no arguments runs `dense (Qwen/Qwen3-Embedding-0.6B)`:
+99% / 0.85, 32 ms per question, same as before. The 6 test questions in `search.py` (~30 ms each,
+the first ~240 ms while the GPU warms up), compared to bge-small's first search:
+- "What retrieval-augmented generation?": Huyen's RAG section (pp. 253–255) **and** Chollet's
+  (pp. 501–502) in the top 2.
+- Batch normalization: Chollet 9.3 and Géron, mixed. Bias–variance: Géron and Dixon.
+- "What is top-k retrieval?": Huyen p. 267 (retrieval) first, top-k sampling (pp. 94–95) at rank 4.
+- Still weak: "How do Chollet and Huyen describe RAG?" gives only Huyen (the author names don't
+  help, a book filter would), and "What is augmented prompt?" finds prompt engineering, not RAG.
+- Scores are lower than bge's (0.42–0.75 instead of ~0.7–0.85). Each model has its own scale;
+  only the order matters.
+
 ## Still to do
 
 - [x] Install PyTorch with CUDA and check `torch.cuda.is_available()` (2.15.0+cu134, True)
