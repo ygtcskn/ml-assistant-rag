@@ -261,6 +261,41 @@ can go in git).
   step wrong, and cited [3] (Huyen chunk 0063, not the memory page) as if the book said it.
   Without the eval I would never have seen this one.
 
+## Answer eval: the whole local ladder
+
+Same 21 questions, same search, temperature 0. One run per model, answers in
+`data/answers/qwen3.5_<size>.jsonl`.
+
+| Model | Time | Refusal right | Sentences with [n] | Right source cited | Bad numbers |
+|---|---|---|---|---|---|
+| qwen3.5:0.8b | 23 s | 17/21 | 19% | 6/15 | 0 |
+| qwen3.5:2b | 38 s | 19/21 | 29% | 12/14 | 0 |
+| qwen3.5:4b | 72 s | 20/21 | 84% | 15/15 | 0 |
+| qwen3.5:9b | 68 s | 20/21 | 80% | 15/15 | 0 |
+
+(Claude summed these from the saved answer files; the 9b row is the same as my own run above.)
+
+What's behind the numbers (Claude read the answers that went wrong):
+- **0.8b** answered 4 of the 5 unanswerable questions (h16, h17, h18, h20), e.g. a made-up
+  explanation of normalizing flows. Its citations are mostly missing (19%) and it cites a right
+  source in only 6 of 15. Surprise: it **did** refuse h07, explaining that the passages give a 7B
+  example but not 10B.
+- **2b** refused all 5 unanswerable ones. Two misses: h07 it answered "**14 GB**" (it copied the
+  7B example from the passage), and h10 (hidden Markov model) it gave a full, cited answer and
+  then added "I couldn't find this in the source material." at the end, so the script counts it
+  as a refusal. It still often puts all citations at the end (29%).
+- **4b** cites best (84%). Its only "WRONG" is h07, and there it's actually **right**: it took
+  "16 bits = 2 bytes" from the passage and worked out 10B × 2 = **20 GB**. The script counts it
+  wrong because the gold page wasn't retrieved. One lumped citation: h11 ends with `[1][2][3]`.
+- **9b**: h07 "**10 GB**", wrong arithmetic plus a fake citation (see above).
+
+**What I learn:**
+- From 4b up, the automatic scores can't tell the models apart (20/21, 15/15, ~80%).
+- h07 shows the scores can't judge whether an answer is *correct*: 2b (14 GB), 4b (20 GB, right)
+  and 9b (10 GB) all count the same. That's what the key points are for.
+- `is_refusal` fires if "couldn't find" appears anywhere (2b's h10). Fine for now, but worth
+  remembering.
+
 ## Still to do
 
 - [ ] Check the citations of the first run in the PDFs
