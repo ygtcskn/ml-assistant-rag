@@ -19,6 +19,7 @@ EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-0.6B"   # CHANGED: was BAAI/bge-small-en
 RERANK_MODEL = "BAAI/bge-reranker-base"
 SEARCH_METHOD = "dense"                         # CHANGED: was hybrid+rerank
 LLM_MODEL = "qwen3.5:9b"
+JUDGE_MODEL = "claude-opus-5-5"
 
 ##### Load book details from config: books.toml
 
