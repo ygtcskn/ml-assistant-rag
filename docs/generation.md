@@ -296,13 +296,64 @@ What's behind the numbers (Claude read the answers that went wrong):
 - `is_refusal` fires if "couldn't find" appears anywhere (2b's h10). Fine for now, but worth
   remembering.
 
+## Answer eval: Claude as judge
+
+The automatic scores can't say if an answer is *correct*, so I added `judge_answers.py`. It sends
+each saved answer to the Claude API (`claude-opus-5-5`, effort "medium") with the 5 passages the
+LLM saw, the question and the key points, and gets back structured JSON: covered yes/no (with a
+reason) for each key point and each detail, plus a list of wrong statements. Refusals of
+answerable questions count as 0 points without an API call; the 5 unanswerable questions are left
+to the refusal check. Judgments go to `data/judgments/<model>.jsonl` (git-ignored).
+
+How it got there (9b answers, Claude checked the flags against the passages):
+- **First version** (no passages): 38/59 key points, 7 wrong statements, but 3 of the 7 were the
+  book's own wording that Claude disagreed with (h13 "k avoids division by zero", h10
+  "independent of the state at all other times", g30 "AUC is robust to class imbalance").
+- **With the passages**, and "wrong" meaning "contradicts the passages or false and not in them":
+  those 3 went away, the real ones stayed (h06 bias reversed, h07 10 GB, g47 "predict all
+  positive"), and 2 new fair ones came up (claims the passages don't support).
+- Many missed key points were my fault: book examples, authors, code, or 2-3 ideas in one point,
+  where the judge flipped between runs (h08, h11). So I rewrote `eval/answer_eval.jsonl`: each key
+  point is one core idea (56 in all), and examples/authors/code are a separate `details` list (32).
+  The judge reads them from that file, not from the old copy inside the answer files.
+
+Results, same answers as the table above:
+
+| Model | Key points covered | Complete answers | Details covered | Wrong statements |
+|---|---|---|---|---|
+| qwen3.5:0.8b | 32/56 (57%) | 4/16 | 6/32 (19%) | 14 |
+| qwen3.5:2b | 36/56 (64%)* | 5/16* | 15/32 (47%) | 14 |
+| qwen3.5:4b | 42/56 (75%) | 8/16 | 13/32 (41%) | 7 |
+| qwen3.5:9b | 44/56 (79%) | 9/16 | 14/32 (44%) | 7 |
+
+\* For 2b g03 the judge sent back an extra empty point, so the run printed 37/56 and 4/16. I
+corrected it by hand; the script now only counts as many checks as it sent.
+
+Claude read all 42 wrong statements: each one is a real contradiction or a claim the passages
+don't support. Two are nitpicky (2b h05 "before each hidden layer", 4b g41 "improves efficiency").
+
+**What I learn:**
+- Now the models line up: 9b ≥ 4b > 2b > 0.8b. 4b and 9b are close (75% vs 79%, 7 wrong each).
+- h07 is finally scored right: 4b's 20 GB gets 1/1, 2b's 14 GB and 9b's 10 GB are flagged wrong.
+- 0.8b's 57% looks better than it is: it copies passages, so it picks up key points (h10 4/4), but
+  it also makes 14 wrong statements (a made-up `layers.ResidualBlock`, "predict() is
+  differentiable"). Key points and wrong statements have to be read together.
+- The judge isn't deterministic (Opus 5.5 doesn't take `temperature`), so small differences
+  (1-2 points) between models don't mean much.
+- One run of all 4 models: 62 API calls.
+
 ## Still to do
 
 - [ ] Check the citations of the first run in the PDFs
-- [ ] Ask a question the books don't cover (GNN message passing): does it say "I couldn't find
+- [x] Ask a question the books don't cover (GNN message passing): does it say "I couldn't find
       this in the books"?
-- [ ] Start the ladder with `qwen3.5:0.8b`
-- [ ] Check the key points in `eval/answer_eval.jsonl` against the PDFs
-- [ ] Build the answer eval script so the models get a score, not just my impression
+- [x] Start the ladder with `qwen3.5:0.8b`
+- [ ] Check the key points and details in `eval/answer_eval.jsonl` against the PDFs (especially
+      g47: Dixon says ROC is robust to imbalance, Géron says prefer the PR curve when positives
+      are rare)
+- [x] Build the answer eval script so the models get a score, not just my impression
+- [ ] Spot-check about 10 judge verdicts by hand (key points marked covered / not covered)
+- [ ] Move up the ladder to API models (Claude Haiku → Sonnet → Opus, then OpenAI); when Claude
+      judges Claude answers, spot-check more because of self-preference
 - [ ] Without RAG gets cut off at 500 tokens; it doesn't matter for the comparison (I compare
       RAG answers), but keep it in mind
