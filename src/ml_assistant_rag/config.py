@@ -20,6 +20,7 @@ RERANK_MODEL = "BAAI/bge-reranker-base"
 SEARCH_METHOD = "dense"                         # CHANGED: was hybrid+rerank
 LLM_MODEL = "qwen3.5:9b"
 JUDGE_MODEL = "claude-opus-5-5"
+MODELS = ["qwen3.5:9b", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]   # NEW: what the app may call
 
 ##### Load book details from config: books.toml
 

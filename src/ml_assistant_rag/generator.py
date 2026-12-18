@@ -113,6 +113,18 @@ def llm_call(query, top_k=TOP_K, use_rag=True, prompt=None):
     generated_response = generate_with_single_input(**kwargs)
     return generated_response["content"]
 
+def llm_call_with_sources(query, top_k=TOP_K, prompt=None, model=LLM_MODEL):
+    """Search once, ask the LLM, and return (answer, chunks) so the app can show the sources."""
+    relevant_data = get_relevant_data(query, top_k=top_k)
+    if prompt is None:
+        prompt = PROMPT_TEMPLATE
+    final_prompt = prompt.format(query=query,
+                                 document=format_relevant_data(relevant_data))
+    kwargs = generate_params_dict(final_prompt, temperature=0, model=model)
+    answer = generate_with_single_input(**kwargs)["content"]
+    return answer, relevant_data
+
+
 
 if __name__ == "__main__":
     query = " ".join(sys.argv[1:]) or "How does batch normalization work?"
