@@ -65,14 +65,41 @@ What I notice:
   Ollama (the answers aren't the same length, and the first one may have had the model loaded
   already).
 
+## Step 3: single page numbers and streaming
+
+- **"277-277" → "277"**: `page_range(chunk)` in `api.py` writes one number when a passage starts
+  and ends on the same page. `make_sources` builds the source list for both endpoints.
+- **Streaming**: the answer now appears word by word instead of all at once.
+  - `stream_with_multiple_input` in `generator.py` is like `generate_with_multiple_input`, but
+    with `yield`: it hands out the answer in pieces while the LLM writes it (`stream=True` for
+    Ollama, `CLAUDE.messages.stream(...).text_stream` for Claude, so the thinking stays hidden).
+  - `POST /ask/stream` in `api.py` sends one JSON message per line: first the 5 sources (they
+    are known before the LLM starts), then many `text` pieces, then `done` with the seconds.
+    `StreamingResponse` sends each line as soon as it's ready. The old `/ask` stays as it was.
+  - The page reads the lines with `requests.post(..., stream=True)` and `answer_pieces`, and
+    `st.write_stream` grows the answer on screen. The spinner now only covers the search.
+- I left out friendly error messages for now. A problem (e.g. Ollama closed) still shows as a
+  plain error, and in the middle of a streamed answer the answer just stops.
+
+It works: single pages show as one number, and the answer streams with both `qwen3.5:9b` and
+Claude.
+
+How to run it (API first, because the page asks it for the models when it opens):
+1. Terminal 1: `uv run uvicorn ml_assistant_rag.api.api:app --port 8000`, wait for
+   `Application startup complete`.
+2. Terminal 2: `uv run streamlit run src/ml_assistant_rag/ui/app.py`, then
+   http://localhost:8501.
+3. After changing `api.py` or `generator.py`, restart terminal 1; after changing `ui/app.py`,
+   click Rerun on the page.
+
 ## Still to do
 
 - [ ] Check `/health` (2,835 chunks, Qwen3-Embedding-0.6B, dense), `/ask` with Haiku, and the two
       error cases (unknown model → 400, empty question → 422)
 - [x] Add an empty `src/ml_assistant_rag/api/__init__.py`
-- [ ] Show a single page as "277" instead of "277-277"
+- [x] Show a single page as "277" instead of "277-277"
+- [x] Stream the answer word by word
 - [ ] Clear error messages when Ollama or the Claude API fails (now a plain 500)
 - [x] Streamlit page
 - [ ] Try the page with a Claude model and with the API stopped (red "isn't running" message)
-- [ ] Later: stream the answer word by word, chat history (course M4 `call_llm_with_context`),
-      a book filter
+- [ ] Later: chat history (course M4 `call_llm_with_context`), a book filter

@@ -70,9 +70,24 @@ def generate_with_multiple_input(messages, top_p=None, temperature=None, max_tok
     response = ollama.chat(model=model, messages=messages, think=False, options=options)
     return {"role": response.message.role, "content": response.message.content}
 
+
 def generate_with_single_input(prompt, role = "user", top_p=None, temperature=None, max_tokens=500, model=LLM_MODEL):
     """One message in, one answer out."""
     return generate_with_multiple_input([{"role": role, "content": prompt}], top_p=top_p, temperature=temperature, max_tokens=max_tokens, model=model)
+
+
+def stream_with_multiple_input(messages, temperature=None, max_tokens=500, model=LLM_MODEL):
+    """Like generate_with_multiple_input, but hands out the answer in small pieces while the LLM writes it."""
+    if model.startswith("claude"):
+        with CLAUDE.messages.stream(model=model, max_tokens=max_tokens + THINKING_ROOM,
+                                    output_config={"effort": CLAUDE.Effort}, messages=messages) as stream:
+            yield from stream.text_stream # only the answer text, not the thinking
+        return
+    options = {"num_predict": max_tokens, "num_ctx": NUM_CTX}
+    if temperature is not None:
+        options["temperature"] = temperature
+    for chunk in ollama.chat(model=model, messages=messages, think=False,options=options , stream=True):
+        yield chunk.message.content
 
 
 def get_relevant_data(query, top_k=TOP_K):
