@@ -342,6 +342,94 @@ don't support. Two are nitpicky (2b h05 "before each hidden layer", 4b g41 "impr
   (1-2 points) between models don't mean much.
 - One run of all 4 models: 62 API calls.
 
+## API ladder step 1: claude-haiku-5-5
+
+`generate_with_multiple_input` now sends any model whose name starts with `claude` to the Claude
+API (`generate_with_claude`); everything else still goes to Ollama. Same questions, same 5
+passages, same prompt, same judge. What's different from the Qwen runs:
+- **No temperature 0.** The Claude 5.5 models reject `temperature`, so the answers can change a
+  little between runs (the judge has the same problem).
+- **Thinking is on**, at effort `low`. Qwen ran with `think=False`. Opus 5.5 can't switch
+  thinking off, so I keep it on at `low` for all Claude models to compare them with each other.
+- **Thinking counts toward `max_tokens`**, so Claude gets 500 + 4000 tokens. No answer hit the
+  limit (no warning printed).
+- **Time** includes the network, so it can't be compared with the local GPU times.
+
+Automatic scores and judge, next to 9b:
+
+| Model | Time | Refusal right | Sentences with [n] | Right source cited | Key points | Complete answers | Details | Wrong statements |
+|---|---|---|---|---|---|---|---|---|
+| qwen3.5:9b | 68 s | 20/21 | 80% | 15/15 | 44/56 (79%) | 9/16 | 14/32 (44%) | 7 |
+| claude-haiku-5-5 | 35 s | 20/21 | 85% | 15/15 | 49/56 (88%) | 9/16 | 18/32 (56%) | **0** |
+
+What's behind the numbers (Claude read the answers):
+- **h07** is the only "WRONG", and like 4b it's actually **right**: 10B × 2 bytes = **20 GB**. It
+  even says the passages don't state this figure, then uses their 13B and 7B examples to work it
+  out. The judge gives it 1/1. So for correctness it's 21/21.
+- **Refusals:** all 5 unanswerable questions refused with the exact sentence. In h18 and h20 it
+  adds what the passages *do* cover (e.g. "Bayesian linear regression … [1][3][4]").
+- **The 7 missed key points** are all things left out, not things said wrong, and mostly the
+  "why": residual connections and batch norm never mention gradient flow (h03, h05), bagging
+  never says how the predictions are combined (h06), RAG not framed as retriever + generator
+  (h01). Haiku's answers are shorter than 9b's (136 vs 160 words on average).
+- **Zero wrong statements** in 16 answers. 9b had 7.
+
+**What I learn:**
+- Haiku beats 9b on everything the judge measures: +9 key points (88% vs 79%), more details, and
+  no wrong statements. It is also twice as fast, and I don't need a GPU for it.
+- The automatic scores still can't separate good models (20/21, 15/15 for both). The judge does.
+- Haiku's weak spot is leaving out the reason behind an idea. That could be the prompt (it only
+  asks to answer from the passages) or the low effort.
+- Opus judging a Claude answer may be too kind (self-preference). Spot-check these verdicts too.
+
+## API ladder steps 2 and 3: claude-sonnet-5-5 and claude-opus-5-5
+
+Same setup as Haiku (thinking on at effort `low`, no temperature, 500 + 4000 tokens). No warnings
+printed. The whole ladder so far:
+
+| Model | Time | Refusal right | Sentences with [n] | Right source cited | Key points | Complete answers | Details | Wrong statements | Words per answer |
+|---|---|---|---|---|---|---|---|---|---|
+| qwen3.5:0.8b | 23 s | 17/21 | 19% | 6/15 | 32/56 (57%) | 4/16 | 6/32 (19%) | 14 | |
+| qwen3.5:2b | 38 s | 19/21 | 29% | 12/14 | 36/56 (64%) | 5/16 | 15/32 (47%) | 14 | |
+| qwen3.5:4b | 72 s | 20/21 | 84% | 15/15 | 42/56 (75%) | 8/16 | 13/32 (41%) | 7 | |
+| qwen3.5:9b | 68 s | 20/21 | 80% | 15/15 | 44/56 (79%) | 9/16 | 14/32 (44%) | 7 | 160 |
+| claude-haiku-5-5 | 35 s | 20/21 | 85% | 15/15 | 49/56 (88%) | 9/16 | 18/32 (56%) | 0 | 136 |
+| claude-sonnet-5-5 | 67 s | 20/21 | 67% | 15/15 | 53/56 (95%) | 13/16 | 27/32 (84%) | 0 | 247 |
+| claude-opus-5-5 | 120 s | 20/21 | 70% | 15/15 | 55/56 (98%) | 15/16 | 29/32 (91%) | 0 | 332 |
+
+(Words per answer = average over the 16 answerable questions; Claude counted them from the saved
+answer files.)
+
+What's behind the numbers (Claude read the answers):
+- **h07**: both work out **20 GB** and say it's their own extrapolation from the passages'
+  13B and 7B examples. Both add that inference needs about 1.2× that (24 GB), which is in passage
+  [1]. So all three Claude models get h07 right; the "WRONG" is the retrieval miss again.
+- **Refusals**: all 5 unanswerable questions refused with the exact sentence, then a short note
+  on what the passages cover instead.
+- **Missed key points**: Sonnet missed 3 (h03 gradient flow, h06 how bagging combines the
+  predictions, g47 the TPR formula); Opus missed only h03.
+- **h03 can't be covered from the passages.** None of the 5 retrieved chunks for h03 mentions
+  gradients or vanishing gradients (Claude searched their text). So the key point "it lets
+  gradients flow through deep networks" is something the passages don't say, and every model
+  misses it. That makes Opus's 55/56 really 55/55 of what the passages allow.
+- **Sentences with [n] went down** (67% and 70%, Haiku 85%). The longer answers cite once per
+  paragraph or list item, and code lines count as uncited "sentences" (Opus h03 has three code
+  blocks and gets 37%). So a lower share here doesn't mean worse citing.
+- **The answers get much longer**: Haiku 136 words, Sonnet 247, Opus 332. Part of the extra key
+  points and details comes from simply saying more. The judge rewards coverage and doesn't
+  punish length.
+
+**What I learn:**
+- The ladder keeps climbing: Haiku 88% → Sonnet 95% → Opus 98% of key points, and no Claude model
+  made a single wrong statement. Opus has 15 of 16 complete answers.
+- But each step costs more time (35 s → 67 s → 120 s) and much more money per token, and the
+  answers double in length. For a study assistant, Haiku or Sonnet may be the better trade.
+- Opus judging Opus (98%) is the biggest self-preference risk. Sonnet is only 2 points behind,
+  so the order probably holds, but I can't tell how kind the judge is without a check by hand or
+  a judge from another company.
+- `cited_share` has to be read with the answer's style in mind (paragraph citations, code).
+- h03's key point needs fixing in `eval/answer_eval.jsonl` (move it to details, or drop it).
+
 ## Still to do
 
 - [ ] Check the citations of the first run in the PDFs
@@ -354,6 +442,13 @@ don't support. Two are nitpicky (2b h05 "before each hidden layer", 4b g41 "impr
 - [x] Build the answer eval script so the models get a score, not just my impression
 - [ ] Spot-check about 10 judge verdicts by hand (key points marked covered / not covered)
 - [ ] Move up the ladder to API models (Claude Haiku → Sonnet → Opus, then OpenAI); when Claude
-      judges Claude answers, spot-check more because of self-preference
+      judges Claude answers, spot-check more because of self-preference (Haiku, Sonnet, Opus
+      done; OpenAI next)
+- [ ] h03: the key point "gradients flow" isn't in any of the 5 retrieved passages; move it to
+      details or drop it
+- [ ] Check the judge with a judge from another company (e.g. an OpenAI model), at least on the
+      Claude answers
+- [ ] Run Haiku a second time to see how much the scores move without temperature 0
+- [ ] Run `qwen3.5:9b` once with thinking on, to see how much of the gap is thinking
 - [ ] Without RAG gets cut off at 500 tokens; it doesn't matter for the comparison (I compare
       RAG answers), but keep it in mind

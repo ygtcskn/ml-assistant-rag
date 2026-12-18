@@ -1,6 +1,8 @@
 import sys
 
 import ollama
+import anthropic
+
 from sentence_transformers import SentenceTransformer, CrossEncoder
 
 from ml_assistant_rag.config import LLM_MODEL, RERANK_MODEL, SEARCH_METHOD, load_books
@@ -8,6 +10,10 @@ from ml_assistant_rag.processed_books import book_name
 from ml_assistant_rag.search import TOP_K, build_bm25, load_index, load_model, search
 
 NUM_CTX = 8192 # how much text the LLM reads at once (5 chunks = 2500 tokens plus prompt
+
+CLAUDE = anthropic.Anthropic()   # NEW: reads ANTHROPIC_API_KEY, like judge_answers.py
+CLAUDE_EFFORT = "low"            # NEW: how much Claude thinks before it answers (closest to think=False)
+THINKING_ROOM = 4000             # NEW: thinking counts toward max_tokens, so give it room on top
 
 EMBEDDER = load_model()
 CHUNKS, VECTORS = load_index()
@@ -35,9 +41,27 @@ def generate_params_dict(prompt, temperature=None, role="user", top_p=None, max_
     return kwargs
 
 
+def generate_with_claude(messages, max_tokens=500, model=LLM_MODEL):          # NEW
+    """Send the messages to a Claude model. Returns {'role': ..., 'content': ...} like the local LLM."""
+    response = CLAUDE.messages.create(
+        model=model,
+        max_tokens=max_tokens + THINKING_ROOM,
+        output_config={"effort": CLAUDE_EFFORT},
+        messages=messages,
+    )
+    if response.stop_reason == "refusal":
+        print(f"  warning: {model} refused this request")
+    if response.stop_reason == "max_tokens":
+        print(f"  warning: {model} hit max_tokens, the answer is cut off")
+    text = "".join(block.text for block in response.content if block.type == "text")
+    return {"role": response.role, "content": text}
+
+
 def generate_with_multiple_input(messages, top_p=None, temperature=None, max_tokens=500, model=LLM_MODEL):
     """Send a list of messages to the local LLM.
     Returns {'role': ..., 'content': ...} like the course."""
+    if model.startswith("claude"):   # NEW: Claude goes to the API; temperature/top_p aren't sent, the 5.5 models reject them
+        return generate_with_claude(messages, max_tokens=max_tokens, model=model)
     options = {"num_predict": max_tokens, "num_ctx": NUM_CTX}
     if top_p is not None:
         options["top_p"] = top_p
