@@ -39,11 +39,40 @@ What I notice:
   but Streamlit can show both properly.
 - A chunk on one page shows as "277-277". It would read better as "277".
 
+## Step 2: the Streamlit page
+
+`src/ml_assistant_rag/ui/app.py` is the page: a model menu, a question box and an Ask button. It
+never loads a model or the books; it asks the API (`GET /models`, `POST /ask`) and shows what
+comes back. Run it in a second terminal while the API runs in the first:
+`uv run streamlit run src/ml_assistant_rag/ui/app.py`, then open http://localhost:8501.
+
+What went wrong first:
+- **Clicking Ask did nothing.** The grey text in the box is only a placeholder, so the question
+  was empty, and `if st.button("Ask") and question:` silently skipped. I put the box and the
+  button in an `st.form`, so they are sent together (Enter works too), and an empty question
+  now shows a warning.
+- A typo, `result["soruces"]`, would have crashed the page right after the answer.
+
+First real run (batch normalization, `qwen3.5:9b`, **8.9 s**): the answer shows with real math
+(μ_B, σ_B, γ, β and the formula z = γ ⊗ x̂ + β), a citation after every sentence, and the 5
+sources underneath with book, pages and section. Same 5 sources as the API test.
+
+What I notice:
+- When I copy the answer from the page, every math symbol comes out twice ("μBμB"). That's only
+  the copy: the page draws the formula once and also keeps a hidden text copy of it for screen
+  readers. On screen it looks right.
+- 8.9 s here vs 5.4 s in the API test: the time is only the LLM and search, so the difference is
+  Ollama (the answers aren't the same length, and the first one may have had the model loaded
+  already).
+
 ## Still to do
 
 - [ ] Check `/health` (2,835 chunks, Qwen3-Embedding-0.6B, dense), `/ask` with Haiku, and the two
       error cases (unknown model → 400, empty question → 422)
-- [ ] Add an empty `src/ml_assistant_rag/api/__init__.py`
+- [x] Add an empty `src/ml_assistant_rag/api/__init__.py`
 - [ ] Show a single page as "277" instead of "277-277"
 - [ ] Clear error messages when Ollama or the Claude API fails (now a plain 500)
-- [ ] Streamlit page
+- [x] Streamlit page
+- [ ] Try the page with a Claude model and with the API stopped (red "isn't running" message)
+- [ ] Later: stream the answer word by word, chat history (course M4 `call_llm_with_context`),
+      a book filter
