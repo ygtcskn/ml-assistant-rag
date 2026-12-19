@@ -18,4 +18,4 @@
 {"id": "h17", "key_points": [], "details": []}
 {"id": "h18", "key_points": [], "details": []}
 {"id": "h19", "key_points": [], "details": []}
-{"id": "h20", "key_points": [], "details": []}
+{"id": "h20", "key_points": ["Use held-out calibration observations to measure forecast errors with nonconformity scores.", "Select a score threshold for the desired coverage level using the calibration scores.", "Use the threshold to construct an interval around a new point forecast."], "details": ["The cookbook illustrates the method with ARIMA and a 95% prediction interval."]}
