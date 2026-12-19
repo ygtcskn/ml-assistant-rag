@@ -45,3 +45,14 @@ end_index = 558      # last page before the book's Index
 chapter_level = 2    # chapters are under "Part I/II/III"
 footnote_line = 102  # length of the short line drawn above footnotes (points)
 code_font = ""  # no code in this book
+
+[[books]]
+file = "9781805129233.pdf"
+title = "Deep Learning for Time Series Cookbook"
+author = "Vitor Cerqueira, Luís Roque"
+publisher = "packt"
+start_index = 21
+end_index = 262
+chapter_level = 1
+footnote_line = -1  # Disable footnote splitting for this PDF
+code_font = "CourierStd"

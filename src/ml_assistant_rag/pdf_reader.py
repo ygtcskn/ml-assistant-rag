@@ -98,6 +98,22 @@ def join_lines(lines, publisher, code_font, marks=()):
         if not text:
             continue
         code = is_code_line(spans, code_font)
+        if publisher == "packt" and code:
+            # Listings are 9 pt. Inline names and URLs use the same font at ~10 pt.
+            code = all(abs(span["size"] - 9) < 0.2 for span in spans if span["text"].strip())
+            if code and paragraphs and paragraphs[-1][0]:
+                gap = y - previous_y
+                # A line wrapped by the typesetter can break an identifier or import.
+                if 9 < gap < 10 and before.rstrip().endswith(("_", ".", "-", " import")):
+                    separator = " " if before.rstrip().endswith(" import") else ""
+                    paragraphs[-1][1][-1] += separator + text.lstrip()
+                    previous_y, before = y, raw
+                    continue
+                # Keep the listing together across up to two printed blank lines.
+                if 0 < gap < 38:
+                    paragraphs[-1][1].append(text)
+                    previous_y, before = y, raw
+                    continue
         left = spans[0]["bbox"][0]
         if (previous_y is None
                 or code != paragraphs[-1][0]
@@ -179,6 +195,6 @@ if __name__ == "__main__":
         print(f"    footnote marks removed: {sum(page['marks'] for page in pages)}")
         print(f"    {len(pages)} pages, labels {pages[0]['label']!r} to {pages[-1]['label']!r}")
         print(f"    {len(with_notes)} pages with footnotes, {note_lines} footnote lines")
-        sample = with_notes[len(with_notes) // 2]
+        sample = with_notes[len(with_notes) // 2] if with_notes else pages[0]
         print(f"    page {sample['label']!r} footnotes: {sample['footnotes'][:80]!r}")
         print(f"    page {sample['label']!r} text starts: {sample['text'][:80]!r}")

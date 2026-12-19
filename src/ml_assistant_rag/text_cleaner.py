@@ -115,6 +115,10 @@ def remove_headers_footers(text, label, publisher):
         header, footer = 0, oreilly_footer_size(filled_lines, label)
     elif publisher == "manning":
         header, footer = manning_header_size(filled_lines, label), 0
+    elif publisher == "packt":
+        # Reading order in this PDF is running title, then printed page number.
+        header = 2 if len(filled_lines) >= 2 and filled_lines[1].strip() == label else 0
+        footer = 0
     elif publisher == "springer":
         header, footer = springer_header_size(filled_lines, label), springer_footer_size(filled_lines, label)
     else:
@@ -242,7 +246,7 @@ if __name__ == "__main__":
                 label_left.append(page["label"])
 
         with_notes = [page for page in cleaned if page["footnotes"]]
-        sample = with_notes[len(with_notes) // 2]
+        sample = with_notes[len(with_notes) // 2] if with_notes else pages[0]
 
         print(book["file"])
         print(f"    header/footer lines removed: {removed}")
