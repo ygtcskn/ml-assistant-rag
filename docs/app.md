@@ -92,6 +92,43 @@ How to run it (API first, because the page asks it for the models when it opens)
 3. After changing `api.py` or `generator.py`, restart terminal 1; after changing `ui/app.py`,
    click Rerun on the page.
 
+## Step 4: chat history
+
+Streamlit runs `app.py` from top to bottom on every click, so normal variables are forgotten.
+`st.session_state` is the one place that survives between runs.
+
+**A: the page remembers.** Only `ui/app.py` changed:
+- `st.session_state.messages` is a list of my questions and the answers. Each answer is stored
+  with its sources, model and seconds, so old answers are drawn again from the list and the API
+  isn't called again.
+- `st.chat_message` draws each message as a chat bubble; `st.chat_input` is the box at the
+  bottom (it replaces the form, can't send an empty question, and `submit_mode="disable"` greys
+  it out while an answer streams). `st.write_stream` gives back the whole text at the end, so it
+  can be stored.
+- Sources are folded away in an expander under each answer.
+- The model menu and a "New chat" button are in the sidebar.
+
+It works: earlier questions and answers stay on the page, and "New chat" starts from zero. The
+LLM still sees only the newest question (that's step B).
+
+What I notice: "New chat" throws the old chat away, and a refresh or a Streamlit restart loses
+everything too, because `st.session_state` only lives as long as the browser tab.
+
+**Recent chats, saved to disk.** So the old chats aren't lost:
+- `src/ml_assistant_rag/ui/chats.py` (no Streamlit in it): `new_chat_id` (a random uuid),
+  `save_chat` writes `data/chats/<id>.json` with `id`, `updated` and `messages`, `load_chats`
+  reads them all back, oldest first. `CHATS_DIR` is in `config.py`. `data/` is git-ignored, which
+  is right because the answers quote the books.
+- In `app.py`, `st.session_state.chats` holds every chat (`{chat id: messages}`, read from disk
+  once per tab) and `st.session_state.chat_id` says which one is open.
+- After each answer the open chat moves to the end of the dictionary (= top of the list), is
+  saved to its file, and `st.rerun()` draws the page again so the sidebar shows it.
+- The sidebar lists the chats newest first by their first question, the open one in bold.
+  "New chat" keeps the old chat and doesn't make a second empty one.
+
+It works: chats stay in the list after "New chat", a refresh and a Streamlit restart, and
+clicking an old chat brings back its answers and sources without calling the API.
+
 ## Still to do
 
 - [ ] Check `/health` (2,835 chunks, Qwen3-Embedding-0.6B, dense), `/ask` with Haiku, and the two
@@ -102,4 +139,16 @@ How to run it (API first, because the page asks it for the models when it opens)
 - [ ] Clear error messages when Ollama or the Claude API fails (now a plain 500)
 - [x] Streamlit page
 - [ ] Try the page with a Claude model and with the API stopped (red "isn't running" message)
-- [ ] Later: chat history (course M4 `call_llm_with_context`), a book filter
+- [ ] Fix the Claude part of `stream_with_multiple_input` in `generator.py`: it says
+      `output_config={"effort": CLAUDE.Effort}`, but the Anthropic client has no `Effort`, so it
+      should be `CLAUDE_EFFORT`. Found by reading the code, not by a run yet. Then stream one
+      answer with Haiku on the page.
+- [ ] Chat history, in three steps:
+  - [x] A: the page remembers earlier questions and answers (`st.session_state`, `st.chat_message`,
+        `st.chat_input`); the LLM still sees only the newest question
+  - [x] A+: recent chats in the sidebar, each chat saved as a JSON file in `data/chats/`
+  - [ ] B: the LLM remembers too (course M4 `call_llm_with_context`): send the last N questions
+        and answers, the 5 passages only with the newest question
+  - [ ] C: search understands follow-ups ("what does it do at inference?"): rewrite the
+        follow-up into a full question before searching
+- [ ] Later: a book filter

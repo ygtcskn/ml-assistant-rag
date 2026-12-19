@@ -21,6 +21,7 @@ SEARCH_METHOD = "dense"                         # CHANGED: was hybrid+rerank
 LLM_MODEL = "qwen3.5:9b"
 JUDGE_MODEL = "claude-opus-5-5"
 MODELS = ["qwen3.5:9b", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]   # NEW: what the app may call
+CHATS_DIR = PROJECT_ROOT / "data" / "chats"             # NEW: one JSON file per chat
 
 ##### Load book details from config: books.toml
 
