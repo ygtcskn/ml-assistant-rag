@@ -131,7 +131,7 @@ clicking an old chat brings back its answers and sources without calling the API
 
 ## Still to do
 
-- [ ] Check `/health` (2,835 chunks, Qwen3-Embedding-0.6B, dense), `/ask` with Haiku, and the two
+- [ ] Check `/health` (3,087 chunks, Qwen3-Embedding-0.6B, dense), `/ask` with Haiku, and the two
       error cases (unknown model → 400, empty question → 422)
 - [x] Add an empty `src/ml_assistant_rag/api/__init__.py`
 - [x] Show a single page as "277" instead of "277-277"
