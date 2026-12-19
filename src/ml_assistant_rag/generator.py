@@ -80,7 +80,7 @@ def stream_with_multiple_input(messages, temperature=None, max_tokens=500, model
     """Like generate_with_multiple_input, but hands out the answer in small pieces while the LLM writes it."""
     if model.startswith("claude"):
         with CLAUDE.messages.stream(model=model, max_tokens=max_tokens + THINKING_ROOM,
-                                    output_config={"effort": CLAUDE.Effort}, messages=messages) as stream:
+                                    output_config={"effort": CLAUDE_EFFORT}, messages=messages) as stream:
             yield from stream.text_stream # only the answer text, not the thinking
         return
     options = {"num_predict": max_tokens, "num_ctx": NUM_CTX}

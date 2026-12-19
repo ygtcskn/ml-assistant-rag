@@ -5,9 +5,12 @@ search that finds the chunks is in `search.md`; this file starts where search en
 
 ## Goal
 
-Give the LLM the top 5 chunks from my search (Qwen3-Embedding-0.6B, dense) and have it answer
+Give the LLM the top 5 chunks from dense search and have it answer
 **only from them**, citing each claim with `[n]`. A cited chunk has a book and pages, so I can
 check any sentence in the PDF.
+
+The original answer comparison used Qwen3-Embedding-0.6B for retrieval. The app now uses
+Qwen3-Embedding-4B with `qwen3.5:9b` as the default answer model. Opus remains selectable.
 
 Then compare LLMs from small to big, with the same chunks, the same prompt and temperature 0,
 so only the LLM changes:

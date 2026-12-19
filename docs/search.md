@@ -208,7 +208,8 @@ costs g12 and g30, with every model. Dense alone is best.
   questions dense alone is better. If real users type exact names and errors, this can change:
   more exact-term questions and weighted RRF would show it.
 
-**New decision: plain `dense` search with Qwen3-Embedding-0.6B is my default** (99% / 0.85).
+**Current default** is plain `dense` search with Qwen3-Embedding-4B. The
+[five-book comparison](embeddings.md#five-book-default-after-v020) explains the switch from 0.6B.
 BM25, hybrid and the reranker stay in `search.py` and can still be run by name.
 
 ## To-do

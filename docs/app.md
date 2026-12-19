@@ -4,6 +4,10 @@ How I turn the pipeline into an app: a FastAPI backend that answers questions, a
 Streamlit page on top of it. The books are copyrighted and `data/` stays out of git, so this app
 runs on my own computer only.
 
+The app uses Qwen3-Embedding-4B for dense search and `qwen3.5:9b` in Ollama for answers.
+Both run locally. Selecting a Claude model such as Opus sends the question and retrieved
+passages to Anthropic and incurs API charges.
+
 ## The plan
 
 1. **FastAPI** (`src/ml_assistant_rag/api/api.py`): `/ask` takes a question and a model and sends
@@ -131,18 +135,17 @@ clicking an old chat brings back its answers and sources without calling the API
 
 ## Still to do
 
-- [ ] Check `/health` (3,087 chunks, Qwen3-Embedding-0.6B, dense), `/ask` with Haiku, and the two
-      error cases (unknown model → 400, empty question → 422)
+- [x] Check `/health` (3,087 chunks, Qwen3-Embedding-4B, dense) and both answer routes with
+      local `qwen3.5:9b`, including unknown model (400) and empty question (422) checks.
+- [ ] Check `/ask` with Haiku.
 - [x] Add an empty `src/ml_assistant_rag/api/__init__.py`
 - [x] Show a single page as "277" instead of "277-277"
 - [x] Stream the answer word by word
 - [ ] Clear error messages when Ollama or the Claude API fails (now a plain 500)
 - [x] Streamlit page
 - [ ] Try the page with a Claude model and with the API stopped (red "isn't running" message)
-- [ ] Fix the Claude part of `stream_with_multiple_input` in `generator.py`: it says
-      `output_config={"effort": CLAUDE.Effort}`, but the Anthropic client has no `Effort`, so it
-      should be `CLAUDE_EFFORT`. Found by reading the code, not by a run yet. Then stream one
-      answer with Haiku on the page.
+- [x] Use `CLAUDE_EFFORT` for streaming and test both answer routes with simulated Opus responses.
+- [ ] Stream a live Haiku answer on the page.
 - [ ] Chat history, in three steps:
   - [x] A: the page remembers earlier questions and answers (`st.session_state`, `st.chat_message`,
         `st.chat_input`); the LLM still sees only the newest question

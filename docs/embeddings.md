@@ -356,12 +356,12 @@ ms per question: dense 8 / 30 / 40, hybrid ~20 / 35 / 45, anything with rerank ~
 Dense alone is the best and the simplest. (Some of the reranker's "misses" may be label gaps, like
 g12; checking the labels could narrow the gap, but not turn it around.)
 
-**Decision: Qwen3-Embedding-0.6B with plain dense search is my default** (`EMBEDDING_MODEL` and
+**Original four-book default** was Qwen3-Embedding-0.6B with plain dense search (`EMBEDDING_MODEL` and
 `SEARCH_METHOD = "dense"` in `config.py`). Best Hit@5 (99%, tied with 4B), MRR 0.85 (4B: 0.88,
 about 2 questions), 30 ms per question, ~2 GB of GPU memory, which leaves room for a local LLM
 later. Qwen3-4B stays the "best quality" option; bge-small the CPU-only option for a hosted demo.
 
-**Check after switching:** `evaluate` with no arguments runs `dense (Qwen/Qwen3-Embedding-0.6B)`:
+**Check after the original switch:** `evaluate` with no arguments ran `dense (Qwen/Qwen3-Embedding-0.6B)`:
 99% / 0.85, 32 ms per question, same as before. The 6 test questions in `search.py` (~30 ms each,
 the first ~240 ms while the GPU warms up), compared to bge-small's first search:
 - "What retrieval-augmented generation?": Huyen's RAG section (pp. 253–255) **and** Chollet's
@@ -372,6 +372,13 @@ the first ~240 ms while the GPU warms up), compared to bge-small's first search:
   help, a book filter would), and "What is augmented prompt?" finds prompt engineering, not RAG.
 - Scores are lower than bge's (0.42–0.75 instead of ~0.7–0.85). Each model has its own scale;
   only the order matters.
+
+## Five-book default after v0.2.0
+
+The app and `evaluate` now use **Qwen3-Embedding-4B with dense search**. With the same 3,087
+chunks, 4B retrieved a labeled page in the top five for 71 of 72 questions (MRR@5 0.871).
+The 0.6B model retrieved one for 70 of 72 (MRR@5 0.837). The switch gained h07 and g35
+and lost g09. Both models found all 18 additional cookbook examples.
 
 ## Still to do
 
@@ -389,5 +396,5 @@ the first ~240 ms while the GPU warms up), compared to bge-small's first search:
 - [ ] Skip Exercises and Appendix A (exercise answers) in the chunks (g37 hit the trap)
 - [ ] Save each eval run to a file, so runs can be compared side by side
 - [x] Embed with Qwen3-Embedding-0.6B and Qwen3-Embedding-4B, and compare all three (both Qwen 99% dense; 4B best MRR 0.88; hybrid + rerank worse than dense with Qwen)
-- [x] Decide the default model + method (`EMBEDDING_MODEL`, `SEARCH_METHOD`): Qwen3-0.6B, dense
+- [x] Set `EMBEDDING_MODEL` to Qwen3-Embedding-4B and keep `SEARCH_METHOD` set to dense.
 - [ ] Later: try an API model as a "best case" reference, and a reranker

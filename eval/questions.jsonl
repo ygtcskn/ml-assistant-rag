@@ -17,7 +17,7 @@
 {"id": "h17", "source": "hand", "type": "unanswerable", "question": "How do normalizing flows model a probability distribution?", "answers": []}
 {"id": "h18", "source": "hand", "type": "unanswerable", "question": "How does DP-SGD give differential privacy when training a model?", "answers": []}
 {"id": "h19", "source": "hand", "type": "unanswerable", "question": "How does label smoothing change the targets in a classification loss?", "answers": []}
-{"id": "h20", "source": "hand", "type": "concept", "question": "How does conformal prediction build prediction intervals?", "answers": [{"book": "9781805129233", "pages": [176, 176]}]}
+{"id": "h20", "source": "hand", "type": "concept", "question": "How does conformal prediction build prediction intervals?", "answers": [{"book": "cerqueira_deep-learning-for-time-series-cookbook_1e", "pages": [176, 176]}]}
 {"id": "g01", "source": "generated", "type": "definition", "question": "How is machine learning different from classical programming?", "answers": [{"book": "chollet_deep-learning-with-python_3e", "pages": [3, 4]}], "from_chunk": "chollet_deep-learning-with-python_3e-0006"}
 {"id": "g02", "source": "generated", "type": "code", "question": "Why do I have to call tape.watch() when I take the gradient with respect to a constant tensor in TensorFlow?", "answers": [{"book": "chollet_deep-learning-with-python_3e", "pages": [67, 68]}], "from_chunk": "chollet_deep-learning-with-python_3e-0081"}
 {"id": "g03", "source": "generated", "type": "code", "question": "Why should I use predict() instead of calling the model directly on new data?", "answers": [{"book": "chollet_deep-learning-with-python_3e", "pages": [101, 102]}], "from_chunk": "chollet_deep-learning-with-python_3e-0121"}

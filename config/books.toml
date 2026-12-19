@@ -47,7 +47,7 @@ footnote_line = 102  # length of the short line drawn above footnotes (points)
 code_font = ""  # no code in this book
 
 [[books]]
-file = "9781805129233.pdf"
+file = "cerqueira_deep-learning-for-time-series-cookbook_1e.pdf"
 title = "Deep Learning for Time Series Cookbook"
 author = "Vitor Cerqueira, Luís Roque"
 publisher = "packt"
