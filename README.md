@@ -7,10 +7,17 @@
 
 <!-- Space for a screenshot or GIF of the app, to be added later. -->
 
-After building an AI chatbot that gets its answers from a SQL database (details here:
-[fantasy-analysis-project](https://github.com/ygtcskn/fantasy-analysis-project)), I wanted to build
-my own machine learning assistant. I gave it the books and papers I've read, so it can help me think
-them through and always show me where an answer comes from. To get there, I finished DeepLearning.AI's
+My previous project, [Fantezi Analiz](https://github.com/ygtcskn/fantasy-analysis-project), has an
+AI assistant for Süper Lig statistics. It answers by calling tools: for a question like "Who led the
+league in goals in 2023/24?" the model asks for a leaderboard, I check the request against the tool's
+schema, run a read-only SQL query on a SQLite database built from Sportmonks data, and the model writes
+its answer from the table it gets back. It also keeps the matchweek for follow-up questions and says
+when the data is incomplete.
+
+That works well when the answer sits in a database. My machine learning questions are different: the
+answers are in the books and papers I've read, as plain text. So I wanted to build my own machine
+learning assistant. I gave it those books and papers, so it can help me think them through and
+always show me where an answer comes from. To get there, I finished DeepLearning.AI's
 RAG course and combined its material with what I already knew about deep learning. This is my first
 retrieval-augmented generation (RAG) project.
 
