@@ -121,6 +121,20 @@ except requests.ConnectionError:
     st.stop()
 
 
+# NEW: the panels grow with the window (1080p, 1440p, 4K), the PANEL_HEIGHT numbers are only the starting point.
+# Streamlit puts a box's height on a wrapper around it, so the rules size that wrapper.
+# Stacked boxes get their height from flex-basis, side-by-side boxes (strip, list) from height.
+st.html(f"""<style>
+[data-testid="stMainBlockContainer"] {{ padding-top: 3rem; }}   /* the title closer to the top (Streamlit's default is 6rem) */
+:root {{ --panel-height: max(450px, calc(100vh - 232px)); }}   /* the window, minus the title above; never under 450px */
+[data-testid="stLayoutWrapper"]:has(> .st-key-sources_panel),
+[data-testid="stLayoutWrapper"]:has(> .st-key-history_panel),
+[data-testid="stLayoutWrapper"]:has(> .st-key-input_area) {{ flex-basis: var(--panel-height) !important; }}
+[data-testid="stLayoutWrapper"]:has(> .st-key-chat_area) {{ flex-basis: calc(var(--panel-height) - {INPUT_ROOM}px) !important; }}
+[data-testid="stLayoutWrapper"]:has(> .st-key-source_strip),
+[data-testid="stLayoutWrapper"]:has(> .st-key-source_list) {{ height: calc(var(--panel-height) - 34px) !important; }}
+</style>""")
+
 with st.container(border=True):                                                   # dark red, the main plate
     sources_col, chat_col, history_col = st.columns([26, 54, 20])                 # yellow | white | purple
 
@@ -129,7 +143,7 @@ with sources_col:                                                               
     st.session_state.setdefault("source_kind", "papers")                          # NEW: papers show first
     kind = st.session_state.source_kind
     with st.container(border=True, height=PANEL_HEIGHT, width=SOURCES_WIDTH,  # CHANGED: fixed width, hugs the cover
-                      horizontal=True, gap="small"):
+                      horizontal=True, gap="small", key="sources_panel"):    # CHANGED: key, so the CSS below can size it
         with st.container(width=40, height=PANEL_HEIGHT - 34, border=False,      # the strip on the left (orange, blue), full height
                           gap=None, key="source_strip"):
             for name in ["papers", "books"]:
@@ -152,7 +166,7 @@ with sources_col:                                                               
                 .st-key-kind_{kind} button {{ background: {colors['page']}; opacity: 1; }}   /* the selected one: page color */
             </style>""")
 
-        with st.container(height=PANEL_HEIGHT - 34, border=False):                # CHANGED: the list, scrolls on its own (fills the panel)
+        with st.container(height=PANEL_HEIGHT - 34, border=False, key="source_list"):  # CHANGED: the list, scrolls on its own (fills the panel)
             st.markdown("**Source**")                                             # CHANGED: one title for both lists
             if kind == "papers":
                 folder = PAPERS_DIR
@@ -190,7 +204,7 @@ with sources_col:                                                               
 
 
 with history_col:                                                                 # NEW: purple, chat history (moved from the sidebar)
-    with st.container(border=True, height=PANEL_HEIGHT):
+    with st.container(border=True, height=PANEL_HEIGHT, key="history_panel"):    # CHANGED: key, so the CSS above can size it
         st.markdown("**Chat history**")
         st.button("New chat", icon=":material/edit_square:", width="stretch", on_click=new_chat)
         with st.container(gap=None):
@@ -207,11 +221,13 @@ chat_started = bool(messages) or bool(st.session_state.get("question"))         
 
 with chat_col:                                                                    # white, the chat
     if chat_started:                                                              # NEW: messages on top, question box at the bottom
-        chat_area = st.container(height=PANEL_HEIGHT - INPUT_ROOM, border=False) # messages scroll inside this box
+        chat_area = st.container(height=PANEL_HEIGHT - INPUT_ROOM, border=False,  # messages scroll inside this box
+                                 key="chat_area")
         input_area = st.container()
     else:                                                                         # NEW: empty chat, question box in the middle
         chat_area = None
-        input_area = st.container(height=PANEL_HEIGHT, border=False, vertical_alignment="center")
+        input_area = st.container(height=PANEL_HEIGHT, border=False, vertical_alignment="center",
+                                  key="input_area")
 
     with input_area:
         _, input_col, _ = st.columns([0.2, 0.6, 0.2])                             # NEW: the question box takes the middle 60%

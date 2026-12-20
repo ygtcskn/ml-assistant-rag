@@ -21,6 +21,10 @@ always show me where an answer comes from. To get there, I finished DeepLearning
 RAG course and combined its material with what I already knew about deep learning. This is my first
 retrieval-augmented generation (RAG) project.
 
+<p align="center">
+  <img src="docs/images/demo.gif" alt="Asking the assistant a question and getting an answer with its sources" width="100%">
+</p>
+
 ## The problem
 
 A chat model on its own can explain a lot, but it can't tell me which page of my books it got
