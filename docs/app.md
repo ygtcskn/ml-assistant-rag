@@ -8,6 +8,12 @@ The app uses Qwen3-Embedding-4B for dense search and `qwen3.5:9b` in Ollama for 
 Both run locally. Selecting a Claude model such as Opus sends the question and retrieved
 passages to Anthropic and incurs API charges.
 
+## Choosing sources in v0.3.0
+
+The left panel lets you search Books (default), Papers, or All and shows the latest
+answer's citations. Changing sources starts a new chat. See [paper setup and retrieval
+checks](papers.md) for indexing instructions and the effect on book retrieval.
+
 ## The plan
 
 1. **FastAPI** (`src/ml_assistant_rag/api/api.py`): `/ask` takes a question and a model and sends

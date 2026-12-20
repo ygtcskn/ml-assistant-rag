@@ -6,12 +6,13 @@ import streamlit as st
 from ml_assistant_rag.ui.chats import load_chats, new_chat_id, save_chat
 
 API_URL = "http://127.0.0.1:8000"
+SCOPE_LABELS = {"books": "books", "papers": "papers", "all": "books and papers"}
 PANEL_HEIGHT = 620                                                                # NEW: pixels, the height of the three panels
 INPUT_ROOM = 120                                                                  # CHANGED: pixels under the messages for the question box + model menu
 
 st.set_page_config(page_title="ML Assistant RAG", layout="wide")                  # CHANGED: wide, so the plate can use the whole width
 st.title("ML Assistant RAG")
-st.caption("This is a Streamlit app for ML Assistant RAG")
+st.caption("Ask questions about your books and research papers.")
 
 if "chats" not in st.session_state:
     st.session_state.chats = load_chats()
@@ -42,10 +43,14 @@ def answer_pieces(response, result):
 
 
 def show_sources(sources):
-    """The numbered sources, folded away under the answer."""
-    with st.expander("Sources"):
-        for source in sources:
-            st.markdown(f"**[{source['number']}]** {source['book']}, pp. {source['pages']} - *{source['section']}*")
+    """Link to the exact paper revision. Older saved book citations have no arXiv ID."""
+    for source in sources:
+        pages = source["pages"]
+        location = f"{'pp.' if '-' in pages else 'p.'} {pages}"
+        if arxiv_id := source.get("arxiv_id"):
+            first_page = pages.split("-")[0]
+            location = f"[PDF {location}](https://arxiv.org/pdf/{arxiv_id}#page={first_page})"
+        st.markdown(f"**[{source['number']}]** {source['book']}, {location} — *{source['section']}*")
 
 
 def new_chat():
@@ -55,8 +60,9 @@ def new_chat():
 
 
 def open_chat(chat_id):
-    """Switch to a chat from the chat history."""
+    """Restore the chat's scope, including pre-paper chats."""
     st.session_state.chat_id = chat_id
+    st.session_state.scope = st.session_state.chats[chat_id][0].get("scope", "books")
 
 
 try:
@@ -66,22 +72,19 @@ except requests.ConnectionError:
     st.stop()
 
 
-with st.sidebar:                                                                  # orange: empty for now (an empty sidebar disappears)
-    st.caption("Pages (Chat, Papers) will go here.")                              # CHANGED: the model menu moved under the question box
-
-
 with st.container(border=True):                                                   # NEW: dark red, the main plate
     sources_col, chat_col, history_col = st.columns([26, 54, 20])                 # NEW: yellow | white | purple
 
 
-with sources_col:                                                                 # NEW: yellow, books and papers (empty for now)
+with sources_col:
     with st.container(border=True, height=PANEL_HEIGHT):
-        st.markdown("**Sources**")
-        with st.container(border=True, height=300):                               # big blue box: the chosen source's first page
-            st.caption("The first page of the source you click will show here.")
-        for number in range(1, 4):                                                # thin blue boxes: the sources
-            with st.container(border=True):
-                st.caption(f"Source {number}")
+        scope = st.segmented_control("Search in", ["books", "papers", "all"], format_func=str.title,
+                                     default="books", required=True, key="scope", on_change=new_chat,
+                                     width="stretch") or "books"
+        st.caption("Changing sources starts a new chat. Earlier chats stay in your history.")
+        if messages and messages[-1]["role"] == "assistant":
+            st.markdown("**Sources for the latest answer**")
+            show_sources(messages[-1]["sources"])
 
 
 with history_col:                                                                 # NEW: purple, chat history (moved from the sidebar)
@@ -92,7 +95,7 @@ with history_col:                                                               
             for chat_id, chat in reversed(chats.items()):
                 if not chat:                                                      # skip empty chats
                     continue
-                title = chat[0]["content"][:48]                                   # the chat's first question
+                title = f"{chat[0].get('scope', 'books').title()} · {chat[0]['content'][:48]}"
                 st.button(f"**{title}**" if chat_id == st.session_state.chat_id else title,
                           type="tertiary", wrap=False, key=f"chat_{chat_id}",
                           on_click=open_chat, args=(chat_id,))
@@ -111,30 +114,31 @@ with chat_col:                                                                  
     with input_area:
         _, input_col, _ = st.columns([0.2, 0.6, 0.2])                             # NEW: the question box takes the middle 60%
     with input_col:
-        question = st.chat_input("Ask about the books", key="question",          # CHANGED: key, so the page knows a question was just sent
+        question = st.chat_input(f"Ask about your {SCOPE_LABELS[scope]}", key="question",
                                  submit_mode="disable")
         with st.container(horizontal_alignment="right"):                          # NEW: model menu under the box, on the right
             model = st.selectbox("Model", models["models"], key="model",
                                  index=models["models"].index(models["default"]),
                                  label_visibility="collapsed", width=220)
             if model.startswith("claude"):
-                st.caption("This model runs on Anthropic's servers: the 5 passages are sent over the internet.")
+                st.caption("Anthropic receives your question, recent chat history and retrieved passages. API charges apply.")
 
 
-if chat_started:                                                                  # CHANGED: only when there's a chat to show
+if chat_area is not None:
     with chat_area:
         for message in messages:
             with st.chat_message(message["role"]):
                 st.markdown(message["content"])
                 if message["role"] == "assistant":
                     st.caption(f"{message['model']} - {message['seconds']} s")
-                    show_sources(message["sources"])
+                    with st.expander("Sources"):
+                        show_sources(message["sources"])
 
 
-if question:
+if question and chat_area is not None:
     history = [{"role": message["role"], "content": message["content"]}
                for message in messages]
-    messages.append({"role": "user", "content": question})
+    messages.append({"role": "user", "content": question, "scope": scope})
 
     with chat_area:                                                               # NEW: draw the new messages in the white box
         with st.chat_message("user"):
@@ -142,18 +146,22 @@ if question:
 
         with st.chat_message("assistant"):
             result = {"sources": [], "seconds": None}
-            with st.spinner("Searching the books..."):
+            with st.spinner(f"Searching your {SCOPE_LABELS[scope]}..."):
                 response = requests.post(f"{API_URL}/ask/stream",
-                                         json={"model": model, "question": question, "history": history},
+                                         json={"model": model, "question": question, "history": history, "scope": scope},
                                          stream=True, timeout=300)
             if response.status_code != 200:
-                st.error(f"The API returned {response.status_code}: {response.text}")
+                if response.status_code == 503 and "application/json" in response.headers.get("Content-Type", ""):
+                    st.error(response.json()["detail"])
+                else:
+                    st.error(f"The API returned {response.status_code}: {response.text}")
                 messages.pop()                                                    # no answer, so forget the question too
                 st.stop()
 
             answer = st.write_stream(answer_pieces(response, result))
             st.caption(f"{model} - {result['seconds']} s")
-            show_sources(result["sources"])
+            with st.expander("Sources"):
+                show_sources(result["sources"])
 
     messages.append({"role": "assistant", "content": answer,
                      "sources": result["sources"], "model": model,

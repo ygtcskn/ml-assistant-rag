@@ -24,10 +24,10 @@ def fingerprint(chunks):
     return digest.hexdigest()[:16]
 
 
-def embed_chunks(model, chunks):
+def embed_chunks(model, chunks, batch_size=BATCH_SIZE):
     """One normalized vector per chunk, in the same order as the chunks."""
     texts = [chunk["text"] for chunk in chunks]
-    return model.encode(texts, batch_size=BATCH_SIZE, normalize_embeddings=True)
+    return model.encode(texts, batch_size=batch_size, normalize_embeddings=True)
 
 
 def save_vectors(book, chunks, vectors, model_name=EMBEDDING_MODEL):

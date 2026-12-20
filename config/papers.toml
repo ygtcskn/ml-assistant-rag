@@ -1,0 +1,257 @@
+# IDs include the revision printed on each local PDF. The filename stem is the document ID.
+# Page numbers count physical PDF pages starting at 1. The reference heading and optional
+# restart anchor delimit bibliography text for page matching, sometimes on the same page.
+# columns describes the typical body layout, year follows the filename, author is a citation label.
+# sha256 pins the downloaded arXiv source archive, which stays under data/papers/tex.
+
+[[papers]]
+file = "brown_language-models-are-few-shot-learners_2020.pdf"
+title = "Language Models are Few-Shot Learners"
+author = "Brown et al."
+year = 2020
+arxiv_id = "2005.14165v4"
+sha256 = "79c1afc60beccb0bd6d2f1362bb214e4bbda16e0dbc80c1b37d3b172049d5021"
+pages = 75
+columns = 1
+references_page = 68
+
+[[papers]]
+file = "cho_encoder-decoder-nmt_2014.pdf"
+title = "On the Properties of Neural Machine Translation: Encoder–Decoder Approaches"
+author = "Cho et al."
+year = 2014
+arxiv_id = "1409.1259v2"
+sha256 = "b518b4b83f82829ab9ef2edcd4d19dd1cac61d45d0deb09d14916e15103a7e7e"
+pages = 9
+columns = 2
+references_page = 9
+
+[[papers]]
+file = "chollet_xception_2016.pdf"
+title = "Xception: Deep Learning with Depthwise Separable Convolutions"
+author = "Chollet"
+year = 2016
+arxiv_id = "1610.02357v3"
+sha256 = "6d07576bd3193315ea859fa7ef0b5a1f73fefec858d721485ecd62077cecdf34"
+pages = 8
+columns = 2
+references_page = 7
+
+[[papers]]
+file = "dettmers_qlora_2023.pdf"
+title = "QLoRA: Efficient Finetuning of Quantized LLMs"
+author = "Dettmers et al."
+year = 2023
+arxiv_id = "2305.14314v1"
+sha256 = "7bcd63377e69047ba1794497328338408edacbffab04ceb3ba63e95cd06fb198"
+pages = 26
+columns = 1
+references_page = 17
+resume_page = 22
+resume_at = "A QLoRA vs Standard Finetuning"
+
+[[papers]]
+file = "devlin_bert_2018.pdf"
+title = "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding"
+author = "Devlin et al."
+year = 2018
+arxiv_id = "1810.04805v2"
+sha256 = "3b272da93640a021bf6f207a731e67ebe38c5963c691534311a5d6a2f2847158"
+pages = 16
+columns = 2
+references_page = 10
+resume_page = 12
+resume_at = "Appendix for BERT"
+
+[[papers]]
+file = "he_deep-residual-learning_2015.pdf"
+title = "Deep Residual Learning for Image Recognition"
+author = "He et al."
+year = 2015
+arxiv_id = "1512.03385v1"
+sha256 = "a975e8b798fb4c447551bffd4e74a3abf169b151e4435390ab6d16bf88cef880"
+pages = 12
+columns = 2
+references_page = 9
+resume_page = 10
+resume_at = "A. Object Detection Baselines"
+
+[[papers]]
+file = "houlsby_parameter-efficient-transfer-learning_2019.pdf"
+title = "Parameter-Efficient Transfer Learning for NLP"
+author = "Houlsby et al."
+year = 2019
+arxiv_id = "1902.00751v2"
+sha256 = "d64c032ac7b6141bba5eb905c3012ffa8b955248dbe30ad41bf530cea1776746"
+pages = 13
+columns = 2
+references_page = 9
+resume_page = 11
+resume_at = "Supplementary Material for"
+
+[[papers]]
+file = "hu_lora_2021.pdf"
+title = "LoRA: Low-Rank Adaptation of Large Language Models"
+author = "Hu et al."
+year = 2021
+arxiv_id = "2106.09685v2"
+sha256 = "27fa519827c168c565f05dc3905f7bc4191e73b2abce1f154672a6128c500805"
+pages = 26
+columns = 1
+references_page = 13
+resume_page = 16
+resume_at = "A Large Language Models Still Need Parameter Updates"
+
+[[papers]]
+file = "ioffe_batch-normalization_2015.pdf"
+title = "Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift"
+author = "Ioffe and Szegedy"
+year = 2015
+arxiv_id = "1502.03167v3"
+sha256 = "85cef6b37735cb1e60654d3090149c6253fb6d4fe9598c3166e0797001007249"
+pages = 11
+columns = 2
+references_page = 8
+resume_page = 9
+resume_at = "Appendix Variant of the Inception Model Used"
+
+[[papers]]
+file = "kingma_auto-encoding-variational-bayes_2013.pdf"
+title = "Auto-Encoding Variational Bayes"
+author = "Kingma and Welling"
+year = 2013
+arxiv_id = "1312.6114v11"
+sha256 = "aade6b4c1f34dfc8216241c52e1c5463db1c31377aa735d53cc3413d2e27de53"
+pages = 14
+columns = 1
+references_page = 9
+resume_page = 9
+resume_at = "A Visualisations"
+
+[[papers]]
+file = "kirillov_segment-anything_2023.pdf"
+title = "Segment Anything"
+author = "Kirillov et al."
+year = 2023
+arxiv_id = "2304.02643v1"
+sha256 = "8f7e9415c662b7429cb137d8984ded2a35a5633658de7ccf7106f5880e31fbc6"
+pages = 30
+columns = 2
+references_page = 13
+resume_page = 16
+resume_at = "Appendix Table of contents"
+
+[[papers]]
+file = "lewis_retrieval-augmented-generation_2020.pdf"
+title = "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks"
+author = "Lewis et al."
+year = 2020
+arxiv_id = "2005.11401v4"
+sha256 = "65626b55d875cd69478172dd3d9346de60ddf32f1d04cf8a9808a5668adf7b34"
+pages = 19
+columns = 1
+references_page = 10
+resume_page = 17
+resume_at = "Appendices for Retrieval-Augmented Generation"
+
+[[papers]]
+file = "liu_roberta_2019.pdf"
+title = "RoBERTa: A Robustly Optimized BERT Pretraining Approach"
+author = "Liu et al."
+year = 2019
+arxiv_id = "1907.11692v1"
+sha256 = "19276655e3f87038c8557c0c86b033e40bb5615db92faaf9d28b7d6f652406a6"
+pages = 13
+columns = 2
+references_page = 10
+resume_page = 12
+resume_at = "Appendix for RoBERTa"
+
+[[papers]]
+file = "lu_chameleon_2023.pdf"
+title = "Chameleon: Plug-and-Play Compositional Reasoning with Large Language Models"
+author = "Lu et al."
+year = 2023
+arxiv_id = "2304.09842v3"
+sha256 = "b9d111763a9ec442afc0dfcf243354cc6c179f94908ed8f0854ddbae89631e14"
+pages = 32
+columns = 1
+references_page = 11
+resume_page = 15
+resume_at = "Supplementary Materials for Chameleon"
+
+[[papers]]
+file = "radford_clip_2021.pdf"
+title = "Learning Transferable Visual Models From Natural Language Supervision"
+author = "Radford et al."
+year = 2021
+arxiv_id = "2103.00020v1"
+sha256 = "3654458fb40bfa2b027a3f8d2118e1ae47eb29926d3974ea38128cdaa2013b93"
+pages = 48
+columns = 2
+references_page = 27
+resume_page = 37
+resume_at = "A. Linear-probe evaluation"
+
+[[papers]]
+file = "redmon_yolo_2015.pdf"
+title = "You Only Look Once: Unified, Real-Time Object Detection"
+author = "Redmon et al."
+year = 2015
+arxiv_id = "1506.02640v5"
+sha256 = "fc2da6d4bbbf81a2a56847dbe7bc90ae6825bb842b559eed1f7c9b0a4e8b0d77"
+pages = 10
+columns = 2
+references_page = 9
+
+[[papers]]
+file = "touvron_llama-2_2023.pdf"
+title = "Llama 2: Open Foundation and Fine-Tuned Chat Models"
+author = "Touvron et al."
+year = 2023
+arxiv_id = "2307.09288v2"
+sha256 = "0a0a39ea6a6ec13474bca12d84badb5d142a6ce5d98824c4167ed13aa9254c0a"
+pages = 77
+columns = 1
+references_page = 37
+resume_page = 46
+resume_at = "A Appendix"
+
+[[papers]]
+file = "vaswani_attention-is-all-you-need_2017.pdf"
+title = "Attention Is All You Need"
+author = "Vaswani et al."
+year = 2017
+arxiv_id = "1706.03762v7"
+sha256 = "2e7a7d9ee2520d22eb23dae0cb148e167be02a30d6cb3f11b1c67723194339c6"
+pages = 15
+columns = 1
+references_page = 10
+resume_page = 13
+resume_at = "Attention Visualizations"
+
+[[papers]]
+file = "wei_chain-of-thought-prompting_2022.pdf"
+title = "Chain-of-Thought Prompting Elicits Reasoning in Large Language Models"
+author = "Wei et al."
+year = 2022
+arxiv_id = "2201.11903v6"
+sha256 = "5f3a38e27058b534e6446b34abe513f0a7eec6f3a816638e25703664f0531938"
+pages = 43
+columns = 1
+references_page = 10
+resume_page = 16
+resume_at = "A Frequently Asked Questions"
+
+[[papers]]
+file = "zheng_judging-llm-as-a-judge_2023.pdf"
+title = "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena"
+author = "Zheng et al."
+year = 2023
+arxiv_id = "2306.05685v4"
+sha256 = "c0ef2406cb63c462c1fd38130dbd2ac9dbc375544fbcdc6e88e6a27dee5cfc80"
+pages = 29
+columns = 1
+references_page = 10
+resume_page = 14
+resume_at = "A Prompt templates"

@@ -1,15 +1,17 @@
 import re
 import time
 from collections import defaultdict
+from typing import Literal
 
 import numpy as np
 from sentence_transformers import CrossEncoder, SentenceTransformer        # CHANGED: added CrossEncoder, removed sentence_transformer
 from rank_bm25 import BM25Okapi
 
-from ml_assistant_rag.config import EMBEDDING_MODEL, RERANK_MODEL, SEARCH_METHOD, load_books   # CHANGED
+from ml_assistant_rag.config import EMBEDDING_MODEL, RERANK_MODEL, SEARCH_METHOD, load_books, load_papers
 from ml_assistant_rag.embedder import load_vectors
-from ml_assistant_rag.processed_books import load_chunks
+from ml_assistant_rag.processed_books import book_name, load_chunks
 
+Scope = Literal["books", "papers", "all"]
 TOP_K = 5
 CANDIDATES = 50   # NEW: how many chunks each method hands to the hybrid merge
 RRF_K = 60        # NEW: the 60 in 1 / (60 + rank)
@@ -28,14 +30,36 @@ def load_model(model_name=EMBEDDING_MODEL):                                     
     return model
 
 
-def load_index(model_name=EMBEDDING_MODEL):                                      # CHANGED: added model_name
-    """All books' chunks and vectors in one table: row n of vectors is chunks[n]."""
+def combine_indexes(books, papers):
+    """Keep vector rows in the same order as the combined passages."""
+    book_chunks, book_vectors = books
+    paper_chunks, paper_vectors = papers
+    return book_chunks + paper_chunks, np.vstack((book_vectors, paper_vectors))
+
+
+def load_index(model_name=EMBEDDING_MODEL, scope: Scope = "books"):
+    """Choose the corpus before ranking, including before computing BM25 statistics."""
+    if scope == "all":
+        return combine_indexes(load_index(model_name), load_index(model_name, "papers"))
+    if scope not in ("books", "papers"):
+        raise ValueError(f"Unknown search scope {scope!r}")
+    documents = load_books() if scope == "books" else load_papers()
+    if not documents:
+        raise ValueError(f"No {scope} configured")
     chunks = []
     vectors = []
-    for book in load_books():
-        book_chunks = load_chunks(book)
-        vectors.append(load_vectors(book, book_chunks, model_name))              # CHANGED: added model_name
-        chunks.extend(book_chunks)
+    for document in documents:
+        passages = load_chunks(document)
+        if scope == "papers" and any(
+            c.get("source_type") != "paper" or c.get("book") != book_name(document)
+            or c.get("arxiv_id") != document["arxiv_id"] for c in passages
+        ):
+            raise ValueError(f"{document['file']}: paper chunks do not match the catalog")
+        rows = load_vectors(document, passages, model_name)
+        if not passages or rows.ndim != 2 or rows.shape[0] != len(passages):
+            raise ValueError(f"Invalid vectors or chunks for {document['file']}")
+        vectors.append(rows)
+        chunks.extend(passages)
     return chunks, np.vstack(vectors)
 
 
@@ -80,7 +104,7 @@ def hybrid_search(question, model, bm25, chunks, vectors, k=TOP_K):      # NEW
         for rank, (score, chunk) in enumerate(results, start=1):
             fused[chunk["id"]] += 1 / (RRF_K + rank)
             by_id[chunk["id"]] = chunk
-    best = sorted(fused, key=fused.get, reverse=True)[:k]
+    best = sorted(fused, key=fused.__getitem__, reverse=True)[:k]
     return [(fused[chunk_id], by_id[chunk_id]) for chunk_id in best]
 
 

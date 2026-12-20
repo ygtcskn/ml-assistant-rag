@@ -1,7 +1,6 @@
 import json
 from pathlib import Path
 
-from ml_assistant_rag.chunker import chunk_book
 from ml_assistant_rag.config import PROCESSED_DIR, load_books
 from ml_assistant_rag.headings import chunk_headings   # NEW
 from ml_assistant_rag.text_cleaner import clean_book, join_pages
@@ -48,6 +47,8 @@ def load_chunks(book):
         return [json.loads(line) for line in f]
 
 if __name__ == "__main__":
+    from ml_assistant_rag.chunker import chunk_book
+
     for book in load_books():
         text, starts = join_pages(clean_book(book))
         save_joined_book(book, text, starts)

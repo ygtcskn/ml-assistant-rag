@@ -1,3 +1,4 @@
+import re
 import tomllib
 from pathlib import Path
 
@@ -13,6 +14,9 @@ def find_project_root():
 PROJECT_ROOT = find_project_root()
 CONFIG_PATH = PROJECT_ROOT / "config" / "books.toml"
 BOOKS_DIR = PROJECT_ROOT / "data" / "books"
+PAPERS_DIR = PROJECT_ROOT / "data" / "papers"
+TEX_DIR = PAPERS_DIR / "tex"
+PAPERS_CONFIG_PATH = PROJECT_ROOT / "config" / "papers.toml"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 EMBEDDINGS_DIR = PROJECT_ROOT / "data" / "embeddings"   # NEW: one folder per model inside
 EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-4B"
@@ -30,6 +34,25 @@ def load_books(config_path=CONFIG_PATH):
     with open(config_path, "rb") as f:
         config = tomllib.load(f)
     return config["books"]
+
+
+def load_papers(config_path=PAPERS_CONFIG_PATH):
+    """Read the paper catalog. Shared storage uses each document's filename stem."""
+    with open(config_path, "rb") as f:
+        papers = tomllib.load(f)["papers"]
+    stems = {Path(b["file"]).stem.casefold() for b in load_books()}
+    versions = set()
+    for paper in papers:
+        path = Path(paper["file"])
+        version = paper["arxiv_id"]
+        if (path.name != paper["file"] or path.suffix != ".pdf"
+                or path.stem.casefold() in stems or version in versions
+                or not re.fullmatch(r"\d{4}\.\d{4,5}v[1-9]\d*", version)):
+            raise ValueError(f"Invalid or duplicate paper entry: {path} ({version})")
+        stems.add(path.stem.casefold())
+        versions.add(version)
+    return papers
+
 
 if __name__ == "__main__":
     for book in load_books():
