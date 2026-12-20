@@ -1,17 +1,25 @@
-import json                                                                       # NEW
+import json
 import time
+from typing import Literal                                                        # NEW
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse                                   # NEW
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ml_assistant_rag.config import EMBEDDING_MODEL, LLM_MODEL, MODELS, SEARCH_METHOD
-from ml_assistant_rag.generator import (CHUNKS, PROMPT_TEMPLATE, TITLES, format_relevant_data,     # CHANGED
-                                        get_relevant_data, llm_call_with_sources,
-                                        stream_with_multiple_input)
+from ml_assistant_rag.generator import (CHUNKS, TITLES, answer_query,             # CHANGED: the imports
+                                        call_llm_with_context, stream_llm_with_context)
 from ml_assistant_rag.search import TOP_K
 
+CONTEXT_WINDOW = 10                                                               # NEW: like the course's context_window (20 is too much for 8,192 tokens)
+
 app = FastAPI(title="ML Assistant RAG", description="Ask questions about my ML readings; answers cite sources.")
+
+
+class Message(BaseModel):                                                         # NEW
+    """One earlier message of the chat."""
+    role: Literal["user", "assistant"]
+    content: str
 
 
 class Question(BaseModel):
@@ -19,6 +27,7 @@ class Question(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     model: str = LLM_MODEL
     top_k: int = Field(default=TOP_K, ge=1, le=10)
+    history: list[Message] = []                                                   # NEW: the conversation so far, oldest first
 
 
 class Source(BaseModel):
@@ -38,14 +47,14 @@ class Answer(BaseModel):
     seconds: float
 
 
-def page_range(chunk):                                                            # NEW (improvement 1)
+def page_range(chunk):
     """'277' when the passage is on one page, '276-277' when it runs over two."""
     if chunk["first_page"] == chunk["last_page"]:
         return chunk["first_page"]
     return f"{chunk['first_page']}-{chunk['last_page']}"
 
 
-def make_sources(relevant_data):                                                  # NEW: /ask and /ask/stream both use it
+def make_sources(relevant_data):
     """The numbered sources for the chunks the LLM saw."""
     return [Source(number=number,
                    book=TITLES[chunk["book"]],
@@ -54,10 +63,15 @@ def make_sources(relevant_data):                                                
             for number, chunk in enumerate(relevant_data, start=1)]
 
 
-def check_model(model):                                                           # NEW: moved out of ask(), both endpoints use it
+def check_model(model):
     """Stop with a 400 error if the model isn't one the app offers."""
     if model not in MODELS:
         raise HTTPException(status_code=400, detail=f"Unknown model {model!r}. Choose one of {MODELS}.")
+
+
+def get_recent_context(q):                                                        # NEW: the course's conversation[-context_window:]
+    """The last CONTEXT_WINDOW messages, as plain dictionaries for the LLM."""
+    return [message.model_dump() for message in q.history[-CONTEXT_WINDOW:]]
 
 
 @app.get("/health")
@@ -75,26 +89,27 @@ def models():
 @app.post("/ask", response_model=Answer)
 def ask(q: Question):
     """Search the books, ask the LLM, return the answer with its numbered sources."""
-    check_model(q.model)                                                          # CHANGED: was the if-block here
+    check_model(q.model)
     start = time.perf_counter()
-    answer, relevant_data = llm_call_with_sources(q.question, model=q.model, top_k=q.top_k)
-    return Answer(question=q.question, answer=answer, sources=make_sources(relevant_data),   # CHANGED: make_sources
+    kwargs, relevant_data = answer_query(q.question, top_k=q.top_k, model=q.model)          # CHANGED
+    recent_context = get_recent_context(q)                                                   # NEW
+    answer = call_llm_with_context(context=recent_context, **kwargs)["content"]              # CHANGED: like ChatBot.chat
+    return Answer(question=q.question, answer=answer, sources=make_sources(relevant_data),
                   model=q.model, seconds=round(time.perf_counter() - start, 1))
 
 
-@app.post("/ask/stream")                                                          # NEW (improvement 3)
+@app.post("/ask/stream")
 def ask_stream(q: Question):
     """Like /ask, but sends the answer piece by piece: one JSON message per line."""
     check_model(q.model)
     start = time.perf_counter()
-    relevant_data = get_relevant_data(q.question, top_k=q.top_k)
-    prompt = PROMPT_TEMPLATE.format(query=q.question, document=format_relevant_data(relevant_data))
+    kwargs, relevant_data = answer_query(q.question, top_k=q.top_k, model=q.model)          # CHANGED
     sources = [source.model_dump() for source in make_sources(relevant_data)]
+    recent_context = get_recent_context(q)                                                   # NEW
 
     def events():
         yield json.dumps({"type": "sources", "sources": sources}) + "\n"
-        for piece in stream_with_multiple_input([{"role": "user", "content": prompt}],
-                                                temperature=0, model=q.model):
+        for piece in stream_llm_with_context(context=recent_context, **kwargs):              # CHANGED
             yield json.dumps({"type": "text", "text": piece}) + "\n"
         yield json.dumps({"type": "done", "seconds": round(time.perf_counter() - start, 1)}) + "\n"
 

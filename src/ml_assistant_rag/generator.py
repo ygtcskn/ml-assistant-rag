@@ -76,7 +76,7 @@ def generate_with_single_input(prompt, role = "user", top_p=None, temperature=No
     return generate_with_multiple_input([{"role": role, "content": prompt}], top_p=top_p, temperature=temperature, max_tokens=max_tokens, model=model)
 
 
-def stream_with_multiple_input(messages, temperature=None, max_tokens=500, model=LLM_MODEL):
+def stream_with_multiple_input(messages, top_p=None, temperature=None, max_tokens=500, model=LLM_MODEL):   # CHANGED: + top_p
     """Like generate_with_multiple_input, but hands out the answer in small pieces while the LLM writes it."""
     if model.startswith("claude"):
         with CLAUDE.messages.stream(model=model, max_tokens=max_tokens + THINKING_ROOM,
@@ -84,6 +84,8 @@ def stream_with_multiple_input(messages, temperature=None, max_tokens=500, model
             yield from stream.text_stream # only the answer text, not the thinking
         return
     options = {"num_predict": max_tokens, "num_ctx": NUM_CTX}
+    if top_p is not None:                                                         # NEW
+        options["top_p"] = top_p                                                  # NEW
     if temperature is not None:
         options["temperature"] = temperature
     for chunk in ollama.chat(model=model, messages=messages, think=False,options=options , stream=True):
@@ -138,6 +140,32 @@ def llm_call_with_sources(query, top_k=TOP_K, prompt=None, model=LLM_MODEL):
     kwargs = generate_params_dict(final_prompt, temperature=0, model=model)
     answer = generate_with_single_input(**kwargs)["content"]
     return answer, relevant_data
+
+
+def answer_query(query, top_k=TOP_K, model=LLM_MODEL):                            # NEW: the course's generator_function
+    """Search, build the prompt with the passages, and return (LLM settings, chunks) for the chat."""
+    relevant_data = get_relevant_data(query, top_k=top_k)
+    prompt = PROMPT_TEMPLATE.format(query=query, document=format_relevant_data(relevant_data))
+    kwargs = generate_params_dict(prompt, temperature=0, model=model)
+    return kwargs, relevant_data
+
+
+def call_llm_with_context(prompt, context, role="user", **kwargs):                 # NEW: course M4, as it is
+    """Add the prompt to the conversation, ask the LLM, add its answer too, and return the answer."""
+    context.append({"role": role, "content": prompt})
+    response = generate_with_multiple_input(context, **kwargs)
+    context.append(response)
+    return response
+
+
+def stream_llm_with_context(prompt, context, role="user", **kwargs):               # NEW: same, but streams
+    """call_llm_with_context, but hands out the answer in pieces; the whole answer goes into context at the end."""
+    context.append({"role": role, "content": prompt})
+    pieces = []
+    for piece in stream_with_multiple_input(context, **kwargs):
+        pieces.append(piece)
+        yield piece
+    context.append({"role": "assistant", "content": "".join(pieces)})
 
 
 

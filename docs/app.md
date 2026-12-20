@@ -133,6 +133,38 @@ everything too, because `st.session_state` only lives as long as the browser tab
 It works: chats stay in the list after "New chat", a refresh and a Streamlit restart, and
 clicking an old chat brings back its answers and sources without calling the API.
 
+**B: the LLM remembers too.** Until now every question reached the LLM alone, so a follow-up
+like "And what does it do at inference time?" had no "it". Now the page sends the earlier
+messages along. I followed the course's chatbot (M4 `utils.py`, `ChatBot.chat`):
+- `answer_query(query, top_k, model)` in `generator.py` is the course's `generator_function`:
+  it searches, puts the 5 passages in the prompt and returns `generate_params_dict(...)`, plus
+  the chunks for the sources.
+- `call_llm_with_context(prompt, context, role, **kwargs)` is the course's function as it is: add
+  the prompt to the conversation, call `generate_with_multiple_input`, add the answer.
+  `stream_llm_with_context` does the same, but hands out the answer in pieces and adds the whole
+  answer at the end. `stream_with_multiple_input` now takes `top_p` too, because
+  `generate_params_dict` always sends it.
+- In `api.py`, `Question` has a `history` (a list of `Message`, role only `"user"` or
+  `"assistant"`), and `get_recent_context` keeps the last `CONTEXT_WINDOW = 10` messages, like
+  the course's `conversation[-context_window:]`. The course uses 20, but 20 of my long answers
+  plus 5 passages wouldn't fit in Qwen's 8,192 tokens. Both `/ask` and `/ask/stream` call
+  `...(context=recent_context, **kwargs)`, like `ChatBot.chat`.
+- The passages only go with the newest question. The page keeps just my plain questions and the
+  answers, like the course keeps `prompt`, not the prompt with the FAQ.
+- I left out the course's system prompt and its "Hi! How can I help you?" greeting: my
+  instructions already go with every question in `PROMPT_TEMPLATE`, and Claude doesn't accept a
+  `"system"` message in the list.
+- On the page, `history` is built before the new question is added, and if the API fails the
+  unanswered question is removed again (`messages.pop()`), so two questions never follow each
+  other.
+
+It works: in the same chat, "And what does it do at inference time?" after the batch
+normalization question gets an answer about batch normalization; asked alone in a new chat, it
+doesn't.
+
+What's left: search still sees only the newest question, so a short follow-up can bring back
+passages about something else (step C).
+
 ## Still to do
 
 - [x] Check `/health` (3,087 chunks, Qwen3-Embedding-4B, dense) and both answer routes with
@@ -150,7 +182,7 @@ clicking an old chat brings back its answers and sources without calling the API
   - [x] A: the page remembers earlier questions and answers (`st.session_state`, `st.chat_message`,
         `st.chat_input`); the LLM still sees only the newest question
   - [x] A+: recent chats in the sidebar, each chat saved as a JSON file in `data/chats/`
-  - [ ] B: the LLM remembers too (course M4 `call_llm_with_context`): send the last N questions
+  - [x] B: the LLM remembers too (course M4 `call_llm_with_context`): send the last N questions
         and answers, the 5 passages only with the newest question
   - [ ] C: search understands follow-ups ("what does it do at inference?"): rewrite the
         follow-up into a full question before searching
