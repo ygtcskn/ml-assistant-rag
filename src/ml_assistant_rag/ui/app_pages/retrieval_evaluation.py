@@ -1,4 +1,4 @@
-import streamlit as st
+from ml_assistant_rag.ui.markdown_page import show_page
 
-st.title("Retrieval evaluation")
-st.caption("Coming soon.")
+# The text lives in docs/pages/retrieval_evaluation.md, so GitHub shows the same page.
+show_page("retrieval_evaluation")
