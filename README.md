@@ -1,7 +1,7 @@
 # ML Assistant RAG
 
 <p align="center">
-  <img src="docs/images/books.webp" alt="The five books in the assistant" width="49%">
+  <img src="docs/images/books.png" alt="The five books in the assistant" width="49%">
   <img src="docs/images/papers.png" alt="Some of the 20 research papers in the assistant" width="49%">
 </p>
 
@@ -39,7 +39,6 @@ ml-assistant-rag/
 │   ├── pages/         the "How it's built" pages, also shown in the app
 │   └── images/        pictures for this README
 ├── eval/              test questions and answer checklists
-├── scripts/           the small scripts I used to inspect and check each step
 ├── src/ml_assistant_rag/
 │   ├── pdf_reader.py, text_cleaner.py, processed_books.py    books: PDF to clean text
 │   ├── download_papers.py, tex_reader.py, tex_cleaner.py,
@@ -50,7 +49,6 @@ ml-assistant-rag/
 │   ├── evaluate.py, evaluate_answers.py, judge_answers.py     evaluation
 │   ├── api/api.py                                             FastAPI backend
 │   └── ui/                                                    Streamlit app
-├── tests/             tests for the paper pipeline and search scopes
 └── PROJECT_JOURNEY.md the whole project, step by step
 ```
 
