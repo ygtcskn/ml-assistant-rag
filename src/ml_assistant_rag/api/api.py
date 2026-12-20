@@ -7,8 +7,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ml_assistant_rag.config import EMBEDDING_MODEL, LLM_MODEL, MODELS, SEARCH_METHOD
-from ml_assistant_rag.generator import (TITLES, PaperIndexUnavailable, answer_query,
-                                        call_llm_with_context, index_for_scope, stream_llm_with_context)
+from ml_assistant_rag.generator import (SYSTEM_PROMPT, TITLES, PaperIndexUnavailable, answer_query,
+                                        call_llm_with_context, index_for_scope,
+                                        rewrite_query, stream_llm_with_context)    # CHANGED: + SYSTEM_PROMPT
 from ml_assistant_rag.search import TOP_K, Scope
 
 CONTEXT_WINDOW = 10                                                               # NEW: like the course's context_window (20 is too much for 8,192 tokens)
@@ -44,6 +45,7 @@ class Source(BaseModel):
 class Answer(BaseModel):
     """What the API sends back."""
     question: str
+    search_query: str                                                             # NEW: the question after step C
     answer: str
     sources: list[Source]
     model: str
@@ -102,10 +104,12 @@ def ask(q: Question):
     """Search the selected sources and return the answer with numbered citations."""
     check_model(q.model)
     start = time.perf_counter()
-    kwargs, relevant_data = answer_query(q.question, top_k=q.top_k, model=q.model, scope=q.scope)
-    recent_context = get_recent_context(q)                                                   # NEW
-    answer = call_llm_with_context(context=recent_context, **kwargs)["content"]              # CHANGED: like ChatBot.chat
-    return Answer(question=q.question, answer=answer, sources=make_sources(relevant_data),
+    recent_context = get_recent_context(q)                                                   # MOVED up
+    search_query = rewrite_query(q.question, recent_context, model=q.model)                  # NEW: step C
+    kwargs, relevant_data = answer_query(search_query, top_k=q.top_k, model=q.model, scope=q.scope)   # CHANGED
+    answer = call_llm_with_context(context=[SYSTEM_PROMPT] + recent_context, **kwargs)["content"]   # CHANGED: system message first, like ChatBot.conversation
+    return Answer(question=q.question, search_query=search_query, answer=answer,              # CHANGED
+                  sources=make_sources(relevant_data),
                   model=q.model, seconds=round(time.perf_counter() - start, 1))
 
 
@@ -114,13 +118,14 @@ def ask_stream(q: Question):
     """Like /ask, but sends the answer piece by piece: one JSON message per line."""
     check_model(q.model)
     start = time.perf_counter()
-    kwargs, relevant_data = answer_query(q.question, top_k=q.top_k, model=q.model, scope=q.scope)
+    recent_context = get_recent_context(q)                                                   # MOVED up
+    search_query = rewrite_query(q.question, recent_context, model=q.model)                  # NEW: step C
+    kwargs, relevant_data = answer_query(search_query, top_k=q.top_k, model=q.model, scope=q.scope)   # CHANGED
     sources = [source.model_dump() for source in make_sources(relevant_data)]
-    recent_context = get_recent_context(q)                                                   # NEW
 
     def events():
-        yield json.dumps({"type": "sources", "sources": sources}) + "\n"
-        for piece in stream_llm_with_context(context=recent_context, **kwargs):              # CHANGED
+        yield json.dumps({"type": "sources", "sources": sources, "search_query": search_query}) + "\n"   # CHANGED
+        for piece in stream_llm_with_context(context=[SYSTEM_PROMPT] + recent_context, **kwargs):   # CHANGED: system message first
             yield json.dumps({"type": "text", "text": piece}) + "\n"
         yield json.dumps({"type": "done", "seconds": round(time.perf_counter() - start, 1)}) + "\n"
 

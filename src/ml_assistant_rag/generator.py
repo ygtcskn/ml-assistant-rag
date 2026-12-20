@@ -1,3 +1,4 @@
+import re
 import sys
 from functools import cache
 
@@ -15,6 +16,11 @@ NUM_CTX = 8192 # how much text the LLM reads at once (5 chunks = 2500 tokens plu
 CLAUDE = anthropic.Anthropic()   # NEW: reads ANTHROPIC_API_KEY, like judge_answers.py
 CLAUDE_EFFORT = "low"            # NEW: how much Claude thinks before it answers (closest to think=False)
 THINKING_ROOM = 4000             # NEW: thinking counts toward max_tokens, so give it room on top
+
+MAX_TOKENS = 500                 # NEW: a normal answer (a few cited sentences)
+MAX_TOKENS_CODE = 1500           # NEW: an answer with code blocks needs much more room
+CODE_WORDS = re.compile(r"\b(code|implement\w*|snippet|python|keras|pytorch|tensorflow|"
+                        r"function|class|script|program\w*|syntax)\b", re.IGNORECASE)   # NEW
 
 
 class PaperIndexUnavailable(RuntimeError):
@@ -69,6 +75,18 @@ PAPER_PROMPT_TEMPLATE = (
     "including example prompts.\n"
 ) + ANSWER_INSTRUCTIONS
 
+SYSTEM_PROMPT = {                                                                   # NEW: like the course's ChatBot.system_prompt
+    "role": "system",
+    "content": ("You are my personal machine learning study assistant. "
+                "You keep the record of everything I have read so far: the machine learning books and papers "
+                "in my library, split into numbered passages. "
+                "You are part of my brainstorming: you help me connect ideas across my readings, "
+                "remember where I saw something, and think problems through. "
+                "When I ask a machine learning question, answer from the passages you are given and cite them. "
+                "If I ask who you are or what you can do, introduce yourself in the first person from this description, "
+                "like \"I'm your study assistant...\". You don't need the passages for that."),
+}
+
 
 def generate_params_dict(prompt, temperature=None, role="user", top_p=None, max_tokens=500, model=LLM_MODEL):
     """The settings for one LLM call, as a dictionary."""
@@ -77,12 +95,21 @@ def generate_params_dict(prompt, temperature=None, role="user", top_p=None, max_
     return kwargs
 
 
+def split_system(messages):                                                         # NEW
+    """Claude takes the system message as its own argument, not inside the list."""
+    system = "\n\n".join(message["content"] for message in messages if message["role"] == "system")
+    rest = [message for message in messages if message["role"] != "system"]
+    return system or anthropic.NOT_GIVEN, rest
+
+
 def generate_with_claude(messages, max_tokens=500, model=LLM_MODEL):          # NEW
     """Send the messages to a Claude model. Returns {'role': ..., 'content': ...} like the local LLM."""
+    system, messages = split_system(messages)                                       # NEW
     response = CLAUDE.messages.create(
         model=model,
         max_tokens=max_tokens + THINKING_ROOM,
         output_config={"effort": CLAUDE_EFFORT},
+        system=system,                                                              # NEW
         messages=messages,
     )
     if response.stop_reason == "refusal":
@@ -115,8 +142,10 @@ def generate_with_single_input(prompt, role = "user", top_p=None, temperature=No
 def stream_with_multiple_input(messages, top_p=None, temperature=None, max_tokens=500, model=LLM_MODEL):   # CHANGED: + top_p
     """Like generate_with_multiple_input, but hands out the answer in small pieces while the LLM writes it."""
     if model.startswith("claude"):
+        system, messages = split_system(messages)                                   # NEW
         with CLAUDE.messages.stream(model=model, max_tokens=max_tokens + THINKING_ROOM,
-                                    output_config={"effort": CLAUDE_EFFORT}, messages=messages) as stream:
+                                    output_config={"effort": CLAUDE_EFFORT},
+                                    system=system, messages=messages) as stream:    # CHANGED: + system
             yield from stream.text_stream # only the answer text, not the thinking
         return
     options = {"num_predict": max_tokens, "num_ctx": NUM_CTX}
@@ -179,10 +208,16 @@ def llm_call_with_sources(query, top_k=TOP_K, prompt=None, model=LLM_MODEL, scop
     return answer, relevant_data
 
 
+def wants_code(query):                                                              # NEW
+    """Does the question ask for code? Then the answer gets MAX_TOKENS_CODE instead of MAX_TOKENS."""
+    return CODE_WORDS.search(query) is not None
+
+
 def answer_query(query, top_k=TOP_K, model=LLM_MODEL, scope: Scope = "books", prompt=None):
     """Search, build the prompt with the passages, and return (LLM settings, chunks) for the chat."""
     prompt, relevant_data = prompt_with_sources(query, top_k, prompt, scope)
-    kwargs = generate_params_dict(prompt, temperature=0, model=model)
+    max_tokens = MAX_TOKENS_CODE if wants_code(query) else MAX_TOKENS              # NEW
+    kwargs = generate_params_dict(prompt, temperature=0, max_tokens=max_tokens, model=model)   # CHANGED
     return kwargs, relevant_data
 
 
@@ -203,6 +238,33 @@ def stream_llm_with_context(prompt, context, role="user", **kwargs):            
         yield piece
     context.append({"role": "assistant", "content": "".join(pieces)})
 
+
+REWRITE_MESSAGES = 4      # NEW: only the last 2 questions + 2 answers matter for "it", "one", "that"
+REWRITE_CHARS = 800       # NEW: cut long answers short; the rewriter only needs the topic
+
+REWRITE_PROMPT = """Rewrite the follow-up question so it can be understood without the conversation.
+Replace words like "it", "one", "this" or "that" with what they refer to.
+If the question already makes sense on its own, return it unchanged.
+Return only the question, nothing else.
+
+<CONVERSATION>
+{conversation}
+</CONVERSATION>
+
+Follow-up question: {query}
+Standalone question:"""
+
+
+def rewrite_query(query, context, model=LLM_MODEL):                                 # NEW: step C
+    """Turn a follow-up like 'show me one in code' into a question the search can use on its own."""
+    if not context:
+        return query
+    conversation = "\n".join(f"{message['role']}: {message['content'][:REWRITE_CHARS]}"
+                             for message in context[-REWRITE_MESSAGES:])
+    prompt = REWRITE_PROMPT.format(conversation=conversation, query=query)
+    kwargs = generate_params_dict(prompt, temperature=0, max_tokens=100, model=model)
+    standalone = generate_with_single_input(**kwargs)["content"].strip()
+    return standalone or query
 
 
 if __name__ == "__main__":
