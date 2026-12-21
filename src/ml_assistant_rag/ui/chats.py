@@ -20,10 +20,10 @@ def save_chat(chat_id, messages):
         json.dump(chat, f, ensure_ascii=False, indent=2)
 
 
-def load_chats():
-    """All saved chats as {chat_id: messages}, oldest first."""
+def load_chats(folder=CHATS_DIR):
+    """All chats in a folder as {chat_id: messages}, oldest first."""
     chats = []
-    for path in CHATS_DIR.glob("*.json"):
+    for path in folder.glob("*.json"):
         with open(path, encoding="utf-8") as f:
             chats.append(json.load(f))
     chats.sort(key=lambda chat: chat["updated"])

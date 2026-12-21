@@ -1,18 +1,24 @@
 import json
 from functools import partial                                                     # to hand the download button a "read this PDF" function
 
-import pymupdf                                                                   # to draw a paper's first page
 import requests
 import streamlit as st
 
-from ml_assistant_rag.config import BOOKS_DIR, PAPERS_DIR, load_books, load_papers
+from ml_assistant_rag.config import BOOKS_DIR, EXAMPLE_CHATS_DIR, PAPERS_DIR, PUBLIC, load_books, load_papers
+from ml_assistant_rag.covers import COVER_HEIGHT, first_page
 from ml_assistant_rag.ui.chats import load_chats, new_chat_id, save_chat
 
 API_URL = "http://127.0.0.1:8000"
 SCOPE = "all"                                                                     # always search books and papers together
 PANEL_HEIGHT = 620                                                                # pixels, the height of the three panels
+PUBLIC_HEIGHTS = [(0, 520), (1300, 990), (2000, 1620)]                          # public site: (from screen height, panel height) for 1080p, 1440p (and 4K at 150%), 4K
+if PUBLIC:                                                                        # Hugging Face's frame grows with the page, so 100vh would keep growing:
+    PANEL_CSS = "".join(f"@media (min-device-height: {screen}px) {{ :root {{ --panel-height: {height}px; }} }}\n"   # the screen's height picks a fixed height
+                        for screen, height in PUBLIC_HEIGHTS)                     # (not the window's width: side tab bars change that)
+    PANEL_CSS += '[data-testid="stMainBlockContainer"] { padding-bottom: 1rem; }\n'   # no empty space under the panels, so the page doesn't scroll
+else:                                                                             # the window, minus the title above; never under 450px
+    PANEL_CSS = ":root { --panel-height: max(450px, calc(100vh - 232px)); }\n"
 SOURCES_WIDTH = 430                                                               # pixels, the Sources panel, just wider than a cover
-COVER_HEIGHT = 380                                                                # pixels, an open paper's cover, so it fits the panel with its buttons
 STRIP_COLORS = {                                                                  # Streamlit's own theme colors (page, gray, line)
     "dark": {"page": "#171614", "strip": "#2D2B27", "line": "#4A4742"},
     "light": {"page": "#FFFFFF", "strip": "#F0EFED", "line": "#D7D3CF"},
@@ -23,7 +29,9 @@ st.title("ML Assistant RAG")
 st.caption("Ask questions about your books and research papers.")
 
 if "chats" not in st.session_state:
-    st.session_state.chats = load_chats()
+    st.session_state.chats = load_chats(EXAMPLE_CHATS_DIR)                       # everyone sees the example chats
+    if not PUBLIC:                                                                # online, a visitor's own chats stay in their tab only
+        st.session_state.chats.update(load_chats())                               # on the PC, your own saved chats too
 if "chat_id" not in st.session_state:
     st.session_state.chat_id = new_chat_id()
 chats = st.session_state.chats
@@ -34,6 +42,12 @@ messages = chats.setdefault(st.session_state.chat_id, [])
 def get_models():
     """Ask the API once which models are allowed; Streamlit remembers the answer."""
     return requests.get(f"{API_URL}/models", timeout=10).json()
+
+
+def visitor_id():
+    """Who is asking: their IP address, so the API can count their questions."""
+    forwarded = st.context.headers.get("X-Forwarded-For", "")                     # online, the real IP comes in this header
+    return forwarded.split(",")[0].strip() or st.context.ip_address or "unknown"
 
 
 def answer_pieces(response, result):
@@ -75,14 +89,8 @@ def get_books():
 
 @st.cache_data
 def first_page_png(path, height):                                                 # takes the full path (papers or books)
-    """A PDF's first page as (PNG picture, width / height), or None if the PDF isn't there."""
-    if not path.is_file():
-        return None
-    with pymupdf.open(path) as pdf:
-        page = pdf[0]
-        zoom = 2 * height / page.rect.height                                      # draw it 2x the shown size, sharp on any screen
-        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom))
-        return pixmap.tobytes("png"), pixmap.width / pixmap.height               # + the page's shape, to size it by height
+    """A source's first page as (PNG picture, width / height), or None; Streamlit remembers it."""
+    return first_page(path, height)
 
 
 def read_pdf(path):
@@ -124,8 +132,7 @@ except requests.ConnectionError:
 # the panels grow with the window (1080p, 1440p, 4K), the PANEL_HEIGHT numbers are only the starting point
 st.html(f"""<style>
 [data-testid="stMainBlockContainer"] {{ padding-top: 3rem; }}   /* the title closer to the top (Streamlit's default is 6rem) */
-:root {{ --panel-height: max(450px, calc(100vh - 232px)); }}   /* the window, minus the title above; never under 450px */
-[data-testid="stLayoutWrapper"]:has(> .st-key-sources_panel),
+{PANEL_CSS}[data-testid="stLayoutWrapper"]:has(> .st-key-sources_panel),
 [data-testid="stLayoutWrapper"]:has(> .st-key-history_panel),
 [data-testid="stLayoutWrapper"]:has(> .st-key-input_area) {{ flex-basis: var(--panel-height) !important; }}
 [data-testid="stLayoutWrapper"]:has(> .st-key-chat_area) {{ flex-basis: calc(var(--panel-height) - {INPUT_ROOM}px) !important; }}
@@ -193,10 +200,14 @@ with sources_col:                                                               
                                          alt=f"First page of {source['title']}")
                     if kind == "papers":                                          # books are copyrighted, so no buttons
                         with st.container(horizontal=True, horizontal_alignment="center"):  # the options at the bottom
-                            st.download_button("Download", data=partial(read_pdf, path),
-                                               file_name=source["file"], mime="application/pdf",
-                                               icon=":material/download:", on_click="ignore",
-                                               disabled=picture is None, key=f"download_{source['file']}")
+                            if path.is_file():                                    # on this PC: the PDF itself
+                                st.download_button("Download", data=partial(read_pdf, path),
+                                                   file_name=source["file"], mime="application/pdf",
+                                                   icon=":material/download:", on_click="ignore",
+                                                   key=f"download_{source['file']}")
+                            else:                                                 # online, no PDFs: arXiv's copy
+                                st.link_button("PDF", f"https://arxiv.org/pdf/{source['arxiv_id']}",
+                                               icon=":material/download:")
                             st.link_button("arXiv", f"https://arxiv.org/abs/{source['arxiv_id']}",
                                            icon=":material/open_in_new:")
 
@@ -236,6 +247,8 @@ with chat_col:                                                                  
             model = st.selectbox("Model", models["models"], key="model",
                                  index=models["models"].index(models["default"]),
                                  label_visibility="collapsed", width=220)
+            if locked := models.get("locked"):                                    # on the public site
+                st.caption(f"🔒 {', '.join(locked)}: in the local version only")
             if model.startswith("claude"):
                 st.caption("Anthropic receives your question, recent chat history and retrieved passages. API charges apply.")
 
@@ -264,10 +277,11 @@ if question and chat_area is not None:
             result = {"sources": [], "seconds": None}
             with st.spinner("Searching your books and papers..."):
                 response = requests.post(f"{API_URL}/ask/stream",
-                                         json={"model": model, "question": question, "history": history, "scope": SCOPE},
+                                         json={"model": model, "question": question, "history": history, "scope": SCOPE,
+                                               "visitor": visitor_id()},
                                          stream=True, timeout=300)
             if response.status_code != 200:
-                if response.status_code == 503 and "application/json" in response.headers.get("Content-Type", ""):
+                if "application/json" in response.headers.get("Content-Type", ""):   # the API's own errors carry a message
                     st.error(response.json()["detail"])
                 else:
                     st.error(f"The API returned {response.status_code}: {response.text}")
@@ -283,5 +297,6 @@ if question and chat_area is not None:
                      "sources": result["sources"], "model": model,
                      "seconds": result["seconds"]})
     chats[st.session_state.chat_id] = chats.pop(st.session_state.chat_id)        # move this chat to the top of the list
-    save_chat(st.session_state.chat_id, messages)
+    if not PUBLIC:                                                                # online, chats stay in the visitor's tab only
+        save_chat(st.session_state.chat_id, messages)
     st.rerun()

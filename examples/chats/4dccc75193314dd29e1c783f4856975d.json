@@ -1,0 +1,271 @@
+{
+  "id": "4dccc75193314dd29e1c783f4856975d",
+  "updated": "2026-12-21T13:09:32",
+  "messages": [
+    {
+      "role": "user",
+      "content": "What is retrieval-augmented generation?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "RAG is a technique that enhances a model's generation by retrieving relevant information from external memory sources [1]. That memory can be an internal database, a user's previous chat sessions, or the internet [1].\n\nThe term was coined by Lewis et al. (2020) as a solution for knowledge-intensive tasks where all the available knowledge can't be input into the model directly [1]. Only the information most relevant to the query, as determined by the retriever, is retrieved and input into the model [1]. Lewis et al. found that access to relevant information helps the model generate more detailed responses while reducing hallucinations [1].\n\nIn practice, RAG takes the user's question, runs a query against a database, search engine, or other source, and adds the retrieved text to the prompt [2]. A common approach is a vector database, where documents and the query are embedded as vectors and the system returns the text whose vectors are closest to the query vector [2]. This helps by working around the model's cutoff date, giving the model access to private data, and grounding its answers in correct context, though it does not eliminate hallucinations entirely [2].\n\nIn Lewis et al.'s original formulation, the parametric memory is a pre-trained seq2seq transformer, and the non-parametric memory is a dense vector index of Wikipedia accessed by a pre-trained neural retriever [3]. The retriever and generator are combined in a probabilistic model trained end-to-end [3].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Chip Huyen, AI Engineering",
+          "pages": "253-255",
+          "section": "RAG",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "501-502",
+          "section": "16.4 Going further with LLMs",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "1-2",
+          "section": "Introduction",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 4,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "2-3",
+          "section": "Methods",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 5,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "19",
+          "section": "Retrieval Collapse",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        }
+      ],
+      "model": "claude-haiku-5-5",
+      "seconds": 7.7
+    },
+    {
+      "role": "user",
+      "content": "How is the retriever trained in the original paper?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "In the original RAG paper, Lewis et al. trained the retriever and the generative model together [1]. The retriever and generator were trained end-to-end, with the retrieved document treated as a latent variable [2]. The two models marginalize over these latent documents in different ways, RAG-Sequence and RAG-Token, to produce a distribution over generated text [2]. The retriever is a learned component that returns top-K truncated distributions over text passages given a query [2]. Lewis et al. found that this differentiable retrieval improved results on most tasks compared with a fixed BM25 retriever, especially for Open-Domain QA [3].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Chip Huyen, AI Engineering",
+          "pages": "256-257",
+          "section": "RAG",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "2-3",
+          "section": "Methods",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 3,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "7-8",
+          "section": "Additional Results",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 4,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "17",
+          "section": "Training setup Details",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 5,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "19",
+          "section": "Retrieval Collapse",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        }
+      ],
+      "model": "claude-haiku-5-5",
+      "seconds": 2.6
+    },
+    {
+      "role": "user",
+      "content": "What's the difference between RAG-Sequence and RAG-Token?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "RAG-Sequence uses the same retrieved document to generate the complete output sequence, treating that document as a single latent variable marginalized via a top-K approximation [4]. RAG-Token can draw a different latent document for each target token and marginalize over them accordingly, so the generator can choose content from several documents when producing an answer [1].\n\nThe two models also decode differently. RAG-Sequence's likelihood does not break into a conventional per-token likelihood, so beam search is run for each document, and extra forward passes may be needed for hypotheses missing from some beams (\"Thorough Decoding\") or approximated away (\"Fast Decoding\") [5]. RAG-Token can be treated as a standard autoregressive seq2seq generator with a marginalized transition probability, so it can be decoded with a standard beam decoder [2].\n\nFor sequence classification, where the target class is treated as a sequence of length one, the two models are equivalent [1].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "3",
+          "section": "Models",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 2,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "4",
+          "section": "Decoding",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 3,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "2-3",
+          "section": "Methods",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 4,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "3",
+          "section": "Models",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 5,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "4",
+          "section": "Decoding",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        }
+      ],
+      "model": "claude-haiku-5-5",
+      "seconds": 3.8
+    },
+    {
+      "role": "user",
+      "content": "How should I chunk documents for a RAG system?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "You should split each document into manageable chunks rather than retrieving whole documents, since whole documents can make the context arbitrarily long [1]. The simplest approach is to split documents into equal-length chunks based on a unit such as characters, words, sentences, or paragraphs, for example 512 words per chunk [2]. You can also split recursively, starting with large units like sections and moving to paragraphs and then sentences only when a chunk is still too long, which reduces the chance of related text being cut apart [2]. Some document types support specialized splitting, such as splitting code by programming language or Q&A documents by question-answer pair [2].\n\nOverlap between chunks helps preserve information at the boundaries, so that important context is included in at least one chunk [2]. Chunk size should not exceed the generative model's maximum context length, and for embedding-based retrieval, it also should not exceed the embedding model's context limit [2]. You can also chunk by tokens, using the generative model's tokenizer, but if you later switch to a model with a different tokenizer, you'll need to reindex your data [4].\n\nChunk size involves a tradeoff. Smaller chunks allow more diverse information to fit into the model's context, but they can split off important information and increase computational overhead, since more chunks means more embeddings to generate, store, and search [4]. There is no universal best chunk size or overlap size, so you need to experiment to find what works for your data [4]. As one example, Lewis et al. split each Wikipedia article into disjoint 100-word chunks [3].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Chip Huyen, AI Engineering",
+          "pages": "256-257",
+          "section": "RAG",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Chip Huyen, AI Engineering",
+          "pages": "267-268",
+          "section": "RAG",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "4",
+          "section": "Experiments",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 4,
+          "book": "Chip Huyen, AI Engineering",
+          "pages": "268-269",
+          "section": "RAG",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "2-3",
+          "section": "Methods",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        }
+      ],
+      "model": "claude-haiku-5-5",
+      "seconds": 4.7
+    },
+    {
+      "role": "user",
+      "content": "How do I evaluate a RAG system?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "The passages don't describe a complete method for evaluating a RAG system, so I can only offer partial guidance. Chip Huyen says you should define your evaluation criteria and design your evaluation pipeline before any adaptation steps, and that evaluation should happen during every step of development [5]. The passages say this pipeline is what you use to benchmark your progress, and they refer to Chapter 4 for details that aren't included here [5]. Lewis et al. measured retrieval quality on FEVER by checking the overlap in article titles between the top k retrieved documents and the gold evidence annotations [3]. They found that the top retrieved document came from a gold article in 71% of cases, and that a gold article appeared in the top 10 in 90% of cases [3].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Chip Huyen, AI Engineering",
+          "pages": "256-257",
+          "section": "RAG",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Chip Huyen, AI Engineering",
+          "pages": "305",
+          "section": "Summary",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "6-7",
+          "section": "Fact Verification",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 4,
+          "book": "Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401v4)",
+          "pages": "3",
+          "section": "Models",
+          "source_type": "paper",
+          "arxiv_id": "2005.11401v4"
+        },
+        {
+          "number": 5,
+          "book": "Chip Huyen, AI Engineering",
+          "pages": "318-319",
+          "section": "When to Finetune",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-haiku-5-5",
+      "seconds": 3.7
+    }
+  ]
+}

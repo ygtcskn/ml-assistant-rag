@@ -1,3 +1,4 @@
+import os
 import re
 import tomllib
 from pathlib import Path
@@ -25,7 +26,13 @@ SEARCH_METHOD = "dense"
 LLM_MODEL = "qwen3.5:9b"
 JUDGE_MODEL = "claude-opus-5-5"
 MODELS = ["qwen3.5:9b", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]   # what the app may call
+PUBLIC = os.environ.get("PUBLIC_MODE") == "1"           # True only on the public website
+PUBLIC_MODELS = ["claude-haiku-5-5"]                    # the models visitors may use; the rest are locked
+QUESTIONS_PER_VISITOR = 5                               # a day, on the public site
+QUESTIONS_PER_DAY = 200                                 # all visitors together, protects the API bill
 CHATS_DIR = PROJECT_ROOT / "data" / "chats"             # one JSON file per chat
+EXAMPLE_CHATS_DIR = PROJECT_ROOT / "examples" / "chats" # example chats everyone sees, also on the public site (tracked by git)
+COVERS_DIR = PROJECT_ROOT / "data" / "covers"           # each source's first page as a picture, for the site (no PDFs online)
 
 ##### Load book details from config: books.toml
 

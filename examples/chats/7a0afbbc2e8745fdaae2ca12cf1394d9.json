@@ -1,0 +1,271 @@
+{
+  "id": "7a0afbbc2e8745fdaae2ca12cf1394d9",
+  "updated": "2026-12-21T13:10:16",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Why are LSTMs used for time series?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "LSTMs are used for time series because they treat the data as a sequence in which order and causality matter. Other approaches throw that structure away. A densely connected model first flattens the time series, which removes the notion of time from the input. A convolutional model with pooling treats every segment the same way, which destroys order information. [2] Recurrent neural networks were designed for exactly this use case, and the LSTM layer in particular has long been popular among them. [2]\n\n**Capturing long-term dependencies.** LSTMs can capture long-term temporal dependencies in the input data because of their built-in memory cells. [3] This is why they are considered especially effective for time series forecasting. [5]\n\n**Fixing a weakness of plain RNNs.** Plain RNNs struggle to learn long-term dynamics. Part of the reason is vanishing and exploding gradients, which come from propagating gradients through the many unfolded layers of the network. [4] LSTMs address this by adding memory units. These let the network learn when to forget previous hidden states and when to update them given new information. [4]\n\n**Handling non-stationary data.** Plain RNNs use time-independent weights, which makes them static time series models that are not suited to non-covariance stationary data. [4] LSTMs can be used to build dynamic RNNs that are suitable for non-stationary data. [4] This matters in areas like finance, where time series are often non-stationary. [4]\n\n**Empirical results.** In a temperature forecasting example, fully connected and convolutional models did poorly. A simple LSTM model reached a validation MAE of 2.39 degrees and a test MAE of 2.55 degrees. It beat the commonsense baseline, though only slightly. [2]\n\n**Caveats.** LSTM performance depends heavily on hyperparameters such as the number of hidden dimensions, the number of layers, and the learning rate. [5] They can overfit if the model is too complex. [5] Their computational and memory costs mean that simpler models or other architectures may sometimes be a better choice. [5]",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Matthew F. Dixon, Igor Halperin, Paul Bilokon, Machine Learning in Finance: From Theory to Practice",
+          "pages": "275",
+          "section": "References",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "364",
+          "section": "13.3 Recurrent neural networks",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "55",
+          "section": "Univariate forecasting with an LSTM",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Matthew F. Dixon, Igor Halperin, Paul Bilokon, Machine Learning in Finance: From Theory to Practice",
+          "pages": "20",
+          "section": "3 Statistical Modeling vs. Machine Learning",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "57-58",
+          "section": "Univariate forecasting with an LSTM",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 5.9
+    },
+    {
+      "role": "user",
+      "content": "How does an LSTM cell decide what to remember?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "An LSTM cell decides what to remember with **gates**. These are learned layers that control what goes into, stays in, and comes out of its long-term memory.\n\n**Two kinds of state.** The cell's state is split into a short-term state h(t) and a long-term state c(t). [2] The key idea is that the network can learn what to store in the long-term state, what to throw away, and what to read from it. [2]\n\n**Four layers.** At each time step, the current input x(t) and the previous short-term state h(t–1) are fed to four fully connected layers. [2] The main layer outputs g(t), which analyzes the current inputs and previous state. Only its most important parts are stored in the long-term state, and the rest is dropped. [2] The other three layers are gate controllers. They use the logistic activation, so their outputs range from 0 to 1. An output of 0 closes a gate and an output of 1 opens it. [5]\n\n**The three gates:**\n- **Forget gate:** controls which parts of the long-term state should be erased. [5]\n- **Input gate:** controls which parts of g(t) should be added to the long-term state. [5]\n- **Output gate:** controls which parts of the long-term state are read and output at this time step, to both h(t) and y(t). [5]\n\nAs the long-term state moves through the cell, it first passes the forget gate, which drops some memories. New memories selected by the input gate are then added. [2] This is summarized as c(t) = f(t) ⊗ c(t–1) + i(t) ⊗ g(t). [5] In short, an LSTM cell can recognize an important input, store it, keep it as long as needed, and extract it when needed. [5]\n\n**The decision is learned, not designed.** What these operations actually do is set by weights learned end to end. The cell's structure defines a hypothesis space rather than a fixed function. [3] The same cell with different weights can do very different things. [3] Its overall purpose is to let past information be reinjected later, which fights the vanishing gradients problem. [3]\n\n**A time-series view.** Dixon et al. describe the same mechanism in econometric terms. Because of the term α̂t ∘ ct−1, the cell memory is only forgotten beyond lag s if the forget gate α̂t−s = 0. This gives the cell memory an adaptive autoregressive structure. [1] In their notation, a separate gate (r̂t) can reset the hidden state and override the cell memory's influence without erasing it. [1]",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Matthew F. Dixon, Igor Halperin, Paul Bilokon, Machine Learning in Finance: From Theory to Practice",
+          "pages": "254-255",
+          "section": "3 Gated Recurrent Units",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "515-516",
+          "section": "Handling Long Sequences",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "371-372",
+          "section": "13.3 Recurrent neural networks",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Matthew F. Dixon, Igor Halperin, Paul Bilokon, Machine Learning in Finance: From Theory to Practice",
+          "pages": "255",
+          "section": "3 Gated Recurrent Units",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "516-517",
+          "section": "Handling Long Sequences",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 8.5
+    },
+    {
+      "role": "user",
+      "content": "How do I turn a series into windows for it?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "You turn a time series into LSTM training windows in two steps. First, use a sliding window to make it a supervised learning dataset. Second, reshape the inputs into the 3D format an LSTM expects.\n\n**Step 1: Create lagged input/output pairs with a sliding window**\n\nA time series is a sequence of values with timestamps, so you have to restructure it into explanatory variables (input) and a target variable (output). [1] A common way to do this is a sliding window, where each value is predicted from the recent past values before it, called lags. [1] The input features are lagged copies of the series, made by shifting the data by a number of steps (n_in). [5] The target is made by shifting the series in the opposite direction by the forecasting horizon (n_out). [5] For example, a window of size 3 turns the series [1, 2, 3, 4, 5, 6] into these pairs [5]:\n\n| input (t-3, t-2, t-1) | output (t) |\n|---|---|\n| 1, 2, 3 | 4 |\n| 2, 3, 4 | 5 |\n| 3, 4, 5 | 6 |\n\nThe Cookbook provides a `series_to_supervised()` function for this. [4] It takes the observations, `n_in` (the number of lag observations used as input), `n_out` (the number of observations used as output), and a `dropnan` flag that removes rows with NaN values. [4] It works by repeatedly shifting the data and appending each shifted copy to a list. It then concatenates the list into a DataFrame and renames the columns. [4]\n\n**Step 2: Reshape the inputs to 3D**\n\nAn LSTM needs its input reshaped to 3D. [3] The three dimensions are:\n- **Samples:** one sub-sequence (for example, the past five lags) is one sample. [3]\n- **Time steps:** the window size. [3]\n- **Features:** the number of variables. A univariate series always has one. [3]\n\nIn PyTorch, the reshape looks like this [3]:\n\n```\nX_train = X_train.view([X_train.shape[0], X_train.shape[1], 1])\nX_test = X_test.view([X_test.shape[0], X_test.shape[1], 1])\n```\n\nIf you had a multivariate series, the last dimension would be the number of variables instead of 1. [3]\n\n**Choosing the window size**\n\nThe right window size depends on the problem and the nature of the series. [4] A window that is too small might miss important patterns, and one that is too large might include irrelevant information. [4] A common way to choose is to test several window sizes and compare model performance. [4] Géron makes a similar point: shorter input sequences make RNNs easier to train, but the RNN cannot learn any pattern longer than the window. [2]\n\n**An alternative: `tf.data` windowing**\n\nIn TensorFlow, you can use the dataset's `window()` method to split one long sequence into many short windows. The RNN is then unrolled only over each window, which is called truncated backpropagation through time. [2] Setting `shift=1` gives you overlapping windows and therefore the largest training set. Setting `drop_remainder=True` makes every window the same length, so you can batch them without padding. [2]",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "49",
+          "section": "Preparing a time series for supervised learning",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "528-529",
+          "section": "Generating Shakespearean Text Using a Character RNN",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "55",
+          "section": "Univariate forecasting with an LSTM",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "51-52",
+          "section": "Preparing a time series for supervised learning",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "50-51",
+          "section": "Preparing a time series for supervised learning",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 9.3
+    },
+    {
+      "role": "user",
+      "content": "How should I split the data into train and test sets?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "You should generally split windowed time series data **across time**. Earlier periods go to training, and later periods go to validation and testing.\n\n**Split chronologically.** Géron recommends splitting across time in general. For example, you might use 2000–2012 for training, 2013–2015 for validation, and 2016–2018 for testing. [2] The Cookbook does this in code by calling `train_test_split` with `shuffle=False`. It holds out the last 40% of time steps for testing, then takes the last 10% of the remaining training portion for validation. [4] Each split is then turned into a `TimeSeriesDataSet` that builds the lagged windows (`max_encoder_length=self.n_lags`). [4]\n\n**Split first, then window.** In Géron's character RNN example, the first 90% of the sequence is taken as the training set before the `window()` method chops it into short windows. [1][2] The Cookbook's LSTM recipe also reuses already-created train and test sets and only then reshapes them into the 3D format of samples, time steps, and features. [5]\n\n**Splitting along other dimensions.** Sometimes you can split along another dimension, such as across companies, which gives you a longer time period to train on. [2] But if the series are correlated, the test set's estimate of generalization error will be optimistically biased. [2] So splitting across time is often safer. [2]\n\n**Check the stationarity assumption.** A time-based split assumes that patterns learned from the past will still exist in the future, which means the series is roughly stationary. [2] That assumption holds for some processes, like chemical reactions, but not for others, like financial markets. [2] To check, plot the model's validation errors across time. If the model does much better on the early part of the validation set than on the later part, the series may not be stationary enough, and you might be better off training on a shorter time span. [2]\n\nHow exactly to split a time series depends strongly on the task. [2]",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "528-529",
+          "section": "Generating Shakespearean Text Using a Character RNN",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "528",
+          "section": "Generating Shakespearean Text Using a Character RNN",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "49",
+          "section": "Preparing a time series for supervised learning",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "226-227",
+          "section": "Anomaly detection using an LSTM AE",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "55",
+          "section": "Univariate forecasting with an LSTM",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 9.1
+    },
+    {
+      "role": "user",
+      "content": "Show me a simple LSTM forecaster in code.",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "Here's a simple univariate LSTM forecaster in PyTorch, assembled from the Cookbook's recipes. It assumes you already have windowed train and test sets (`X_train`, `y_train`, `X_test`, `y_test`) from the earlier steps, plus a fitted `scaler`.\n\n**1. Define the model**\n\nThe model is an `nn.LSTM` layer followed by a linear layer that maps the last hidden state to the forecast. [1] The hidden and cell states (`h0`, `c0`) start at zeros for each batch. [1]\n\n```python\nimport torch\nimport torch.nn as nn\n\nclass LSTM(nn.Module):\n    def __init__(self, input_dim, hidden_dim, num_layers, output_dim):\n        super(LSTM, self).__init__()\n        self.hidden_dim = hidden_dim\n        self.num_layers = num_layers\n        self.lstm = nn.LSTM(input_dim, hidden_dim, num_layers,\n            batch_first=True)\n        self.fc = nn.Linear(hidden_dim, output_dim)\n    def forward(self, x):\n        h0 = torch.zeros(self.num_layers, x.size(0),\n            self.hidden_dim).requires_grad_()\n        c0 = torch.zeros(self.num_layers, x.size(0),\n            self.hidden_dim).requires_grad_()\n        out, (hn, cn) = self.lstm(x, (h0.detach(), c0.detach()))\n        out = self.fc(out[:, -1, :])\n        return out\n```\n\n**2. Convert to tensors and reshape to 3D**\n\nThe data is converted to PyTorch tensors, and the inputs are reshaped to 3D: samples, time steps (the window size), and features. [3][2] The last dimension is 1 because a univariate series has a single feature. [2]\n\n```python\nX_train = torch.from_numpy(X_train).type(torch.Tensor)\nX_test = torch.from_numpy(X_test).type(torch.Tensor)\ny_train = torch.from_numpy(y_train).type(torch.Tensor).view(-1)\ny_test = torch.from_numpy(y_test).type(torch.Tensor).view(-1)\nX_train = X_train.view([X_train.shape[0], X_train.shape[1], 1])\nX_test = X_test.view([X_test.shape[0], X_test.shape[1], 1])\n```\n\n**3. Train**\n\nThe Cookbook trains with mean squared error loss and the Adam optimizer (learning rate 0.001) for 200 epochs. It uses a hidden dimension of 32 and 2 layers. [3][5]\n\n```python\nmodel = LSTM(input_dim=1, hidden_dim=32, output_dim=1, num_layers=2)\nloss_fn = nn.MSELoss()\noptimizer = torch.optim.Adam(model.parameters(), lr=0.001)\nepochs = 200\nfor epoch in range(epochs):\n    model.train()\n    optimizer.zero_grad()\n    out = model(X_train).reshape(-1, )\n    loss = loss_fn(out, y_train)\n    loss.backward()\n    optimizer.step()\n    if epoch % 10 == 0:\n        print(f\"Epoch: {epoch}, Loss: {loss.item()}\")\n```\n\n**4. Forecast and undo the scaling**\n\nAfter training, the model predicts on the test set. The normalization is then reversed so the forecasts are back on the original scale. [3]\n\n```python\nmodel.eval()\ny_pred = model(X_test).reshape(-1, )\ntest_loss = loss_fn(y_pred, y_test)\ny_pred_np = y_pred.detach().numpy().reshape(-1, 1)\ny_pred_orig = scaler.inverse_transform(y_pred_np).flatten()\n```\n\n**Notes**\n\n- With `num_layers` greater than 1, this is a stacked LSTM: several LSTM layers on top of each other. Stacking can give a higher level of input abstraction and may help on complex problems. [1]\n- If you transform the series in other ways, you may have to undo that after prediction too. For example, seasonal differencing has to be reverted to get forecasts on the original scale. [5]",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "60-61",
+          "section": "Univariate forecasting with a Stacked LSTM",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "55",
+          "section": "Univariate forecasting with an LSTM",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "72-73",
+          "section": "Handling seasonality – seasonal dummies and Fourier series",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "123-124",
+          "section": "Training a global LSTM with multiple time series",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Vitor Cerqueira, Luís Roque, Deep Learning for Time Series Cookbook",
+          "pages": "75-76",
+          "section": "Handling seasonality – seasonal differencing",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 13.2
+    }
+  ]
+}

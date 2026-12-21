@@ -10,6 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.22.0",
     "fastapi>=0.168.3",
+    "huggingface-hub>=2.7.0",
     "kaleido>=1.5.2",
     "numpy>=2.5.5",
     "ollama>=0.6.5",
@@ -34,10 +35,16 @@ build-backend = "uv_build"
 
 [tool.uv.sources]
 torch = [
-    { index = "pytorch-cu134", marker = "sys_platform == 'win32' or sys_platform == 'linux'" },
+    { index = "pytorch-cu134", marker = "sys_platform == 'win32'" },   # this PC: the GPU version
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },     # the public site (Docker): no GPU, a much smaller download
 ]
 
 [[tool.uv.index]]
 name = "pytorch-cu134"
 url = "https://download.pytorch.org/whl/cu134"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
 explicit = true

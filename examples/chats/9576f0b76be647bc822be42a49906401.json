@@ -1,0 +1,271 @@
+{
+  "id": "9576f0b76be647bc822be42a49906401",
+  "updated": "2026-12-21T13:09:14",
+  "messages": [
+    {
+      "role": "user",
+      "content": "What is self-attention in the Transformer?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "Self-attention, also called intra-attention, is an attention mechanism that relates different positions of a single sequence in order to compute a representation of that sequence [2]. In a self-attention layer, the keys, values and queries all come from the same place, and in the encoder that place is the output of the previous encoder layer [1]. In code, this means passing the same sequence as the key, value and query, so the sequence attends to itself [3].\n\n**What it does**\n- Each token can attend to every token in its own sequence, including itself. This lets the model learn a representation of a word in context rather than in isolation [3].\n- Take the sentence \"The train left the station on time.\" The model could learn to give a high attention score to the pair \"station\" and \"train,\" and add the vector for \"train\" into the representation of \"station\" [3].\n- Similarly, in \"They welcomed the Queen of the United Kingdom,\" the output for \"Queen\" depends on all the words in the sentence. It will probably pay more attention to \"United\" and \"Kingdom\" than to \"They\" or \"welcomed\" [5].\n- More generally, its purpose is to identify which words are most aligned with each other and then improve each word's representation using these contextual clues [4].\n\n**Encoder vs. decoder self-attention**\n- In the encoder, each position can attend to all positions in the previous encoder layer [1].\n- In the decoder, each position can only attend to positions up to and including itself [1][5]. This blocks leftward information flow so the model stays auto-regressive. It is implemented inside scaled dot-product attention by setting the softmax inputs for illegal connections to −∞ [1]. This is the \"Masked Multi-Head Attention\" layer [5].\n- This differs from encoder-decoder attention, where queries come from the decoder and keys and values come from the encoder output [1].\n\n**Why it matters**\n- Convolutional models like ConvS2S and ByteNet need more operations to relate two positions the farther apart they are. Self-attention reduces this to a constant number of operations, which makes long-range dependencies easier to learn [2].\n- The tradeoff is reduced effective resolution, because attention-weighted positions are averaged. The Transformer counteracts this with multi-head attention [2].\n- Attention was originally added on top of RNN encoder-decoder models. The Transformer was the first transduction model to rely entirely on self-attention, without sequence-aligned RNNs or convolution [2][3].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Vaswani et al. (2017), Attention Is All You Need (arXiv:1706.03762v7)",
+          "pages": "5",
+          "section": "Applications of Attention in our Model",
+          "source_type": "paper",
+          "arxiv_id": "1706.03762v7"
+        },
+        {
+          "number": 2,
+          "book": "Vaswani et al. (2017), Attention Is All You Need (arXiv:1706.03762v7)",
+          "pages": "2",
+          "section": "Background",
+          "source_type": "paper",
+          "arxiv_id": "1706.03762v7"
+        },
+        {
+          "number": 3,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "444",
+          "section": "15.3 The Transformer architecture",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "745-746",
+          "section": "Chapter 16: Natural Language Processing with RNNs and Attention",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "556",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 8.0
+    },
+    {
+      "role": "user",
+      "content": "Why do they divide by the square root of d_k?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "The Transformer divides the query-key dot products by $\\sqrt{d_k}$ to keep the softmax from saturating when the key dimension is large.\n\n**The problem: dot products grow with $d_k$**\n- For small $d_k$, additive and dot-product attention perform similarly, but without scaling, additive attention outperforms dot-product attention at larger $d_k$ [1].\n- The authors suspect that for large $d_k$ the dot products grow large in magnitude, pushing the softmax into regions with extremely small gradients [1].\n- Suppose the components of $q$ and $k$ are independent random variables with mean 0 and variance 1. Then their dot product $q \\cdot k = \\sum_{i=1}^{d_k} q_i k_i$ has mean 0 and variance $d_k$, so its typical magnitude grows with the dimension [1].\n- Put more simply, when input vectors get long, the dot-product scores can get quite large, which can affect the stability of the softmax gradients [5].\n\n**The fix: scale by $1/\\sqrt{d_k}$**\n- To counteract this, the dot products are scaled by $\\frac{1}{\\sqrt{d_k}}$ before the softmax, giving $\\mathrm{Attention}(Q, K, V) = \\mathrm{softmax}(\\frac{QK^T}{\\sqrt{d_k}})V$ [1].\n- This shrinks the similarity scores so the softmax doesn't saturate, which would otherwise cause tiny gradients [3].\n- Scaling by the square root of the vector length works well for any vector size [5].\n- Because the variance of the raw dot product is $d_k$, dividing by $\\sqrt{d_k}$ brings the scores back to unit variance under the same assumptions [1].\n\n**Relation to plain dot-product attention**\n- Apart from this scaling factor, the mechanism is identical to standard dot-product (multiplicative) attention [1].\n- It is also the same equation as Luong attention, except for the scaling factor [2].\n- The scaling lets the Transformer keep dot-product attention's speed and space efficiency, which come from optimized matrix multiplication code, while avoiding its weakness at large $d_k$ [1].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Vaswani et al. (2017), Attention Is All You Need (arXiv:1706.03762v7)",
+          "pages": "4",
+          "section": "Scaled Dot-Product Attention",
+          "source_type": "paper",
+          "arxiv_id": "1706.03762v7"
+        },
+        {
+          "number": 2,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "559",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "559-560",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Vaswani et al. (2017), Attention Is All You Need (arXiv:1706.03762v7)",
+          "pages": "4-5",
+          "section": "Multi-Head Attention",
+          "source_type": "paper",
+          "arxiv_id": "1706.03762v7"
+        },
+        {
+          "number": 5,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "442-443",
+          "section": "15.3 The Transformer architecture",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 8.3
+    },
+    {
+      "role": "user",
+      "content": "How is multi-head attention different from it?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "Scaled dot-product attention is the basic attention function. Multi-head attention builds on it by running several copies in parallel, each on its own learned projection of the inputs.\n\n**Scaled dot-product attention: the building block**\n- It takes the dot products of a query with all keys, divides each by $\\sqrt{d_k}$, and applies a softmax to get weights on the values [1].\n- In matrix form it is $\\mathrm{Attention}(Q, K, V) = \\mathrm{softmax}(\\frac{QK^T}{\\sqrt{d_k}})V$ [1].\n- Géron describes it as a \"differentiable dictionary lookup.\" The query is compared with each key, and the softmax weights produce a weighted sum of the corresponding values [4].\n\n**Multi-head attention: several in parallel**\n- Instead of one attention function over $d_{\\text{model}}$-dimensional keys, values and queries, it linearly projects them $h$ times with different learned projections to $d_k$, $d_k$ and $d_v$ dimensions [2].\n- Attention is run in parallel on each projected version, giving $d_v$-dimensional outputs. These are concatenated and projected again to produce the final values [2].\n- Formally, $\\mathrm{MultiHead}(Q, K, V) = \\mathrm{Concat}(\\mathrm{head_1}, ..., \\mathrm{head_h})W^O$, where $\\mathrm{head_i} = \\mathrm{Attention}(QW^Q_i, KW^K_i, VW^V_i)$ [2].\n- Géron puts it as a set of scaled dot-product attention layers. Each is preceded by a linear transformation of the values, keys and queries, and the concatenated outputs pass through a final linear transformation [3].\n\n**Why use multiple heads**\n- Multi-head attention lets the model attend jointly to information from different representation subspaces at different positions. With a single head, averaging prevents this [2].\n- Géron's example is the word \"played\" in \"They played chess.\" Its representation encodes several characteristics, such as being a verb, its position, and being in the past tense [3].\n- A single scaled dot-product attention layer could only query all these characteristics in one shot [3].\n- Multiple projections let each head focus on a subset of them. For example, one head might isolate \"is a verb\" and another \"past tense\" [3].\n\n**Cost**\n- The Transformer uses $h=8$ heads with $d_k=d_v=d_{\\text{model}}/h=64$ [2].\n- Because each head has reduced dimension, the total computational cost is similar to single-head attention with full dimensionality [2].\n\nThis also connects to the earlier point about resolution. Self-attention reduces effective resolution by averaging attention-weighted positions, and multi-head attention is how the Transformer counteracts that.",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Vaswani et al. (2017), Attention Is All You Need (arXiv:1706.03762v7)",
+          "pages": "4",
+          "section": "Scaled Dot-Product Attention",
+          "source_type": "paper",
+          "arxiv_id": "1706.03762v7"
+        },
+        {
+          "number": 2,
+          "book": "Vaswani et al. (2017), Attention Is All You Need (arXiv:1706.03762v7)",
+          "pages": "4-5",
+          "section": "Multi-Head Attention",
+          "source_type": "paper",
+          "arxiv_id": "1706.03762v7"
+        },
+        {
+          "number": 3,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "562-563",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "559",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "560-562",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 11.2
+    },
+    {
+      "role": "user",
+      "content": "How does the model know the word order?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "The Transformer has no built-in sense of word order, so it adds position information directly to the token embeddings using **positional embeddings**.\n\n**Why it needs this**\n- The Transformer is built from dense layers that process tokens independently and an attention layer that treats the tokens as a set [1].\n- If you reordered the tokens, you would get identical pairwise attention scores and the same context-aware representations [1].\n- Attention focuses on relationships between pairs of elements and doesn't know whether a token is at the beginning, middle or end of a sequence [1].\n- The Multi-Head Attention layers look only at relationships between words, not their order or position. All the other layers are time-distributed, so they can't know relative or absolute positions either [3].\n- Chollet shows what happens without position information. A Transformer translation model reached only about 58% accuracy, 7 percentage points worse than the RNN model [1].\n\n**How it gets word order: positional embeddings**\n- RNNs are order-aware because of how they compute. The Transformer instead puts positional information into the embedded sequence itself [1].\n- A positional embedding is a dense vector that encodes a word's position in the sentence. The i-th positional embedding is added to the word embedding of the i-th word [3].\n- Positional embeddings can be learned by the model. However, the original paper used fixed ones built from sine and cosine functions of different frequencies [3]:\n  - $P_{p,2i} = \\sin(p / 10000^{2i/d})$\n  - $P_{p,2i+1} = \\cos(p / 10000^{2i/d})$\n\n  Here $P_{p,i}$ is the i-th component of the embedding for the word at position p [3].\n\n**Why this makes it a sequence model**\n- The Transformer is technically order-agnostic but injects word-position information into its representations. This lets it look at different parts of a sentence at the same time, unlike RNNs, while still being order-aware [2].\n- Because they take word order into account, both RNNs and Transformers are called sequence models [2].\n\nThis ties back to self-attention. Each token attends to every other token in the sequence, and without positional embeddings it would do so the same way no matter where the tokens were.",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "450-451",
+          "section": "15.3 The Transformer architecture",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "395-396",
+          "section": "14.3 Sets vs. sequences",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "556-557",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Vaswani et al. (2017), Attention Is All You Need (arXiv:1706.03762v7)",
+          "pages": "2-3",
+          "section": "Model Architecture",
+          "source_type": "paper",
+          "arxiv_id": "1706.03762v7"
+        },
+        {
+          "number": 5,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "464-465",
+          "section": "15.5 What makes the Transformer effective?",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 8.1
+    },
+    {
+      "role": "user",
+      "content": "Show me a small example of attention in code.",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "The passages contain two code examples, one in Keras and one in NumPy. Neither divides by exactly $\\sqrt{d_k}$ as written, so I've noted the differences.\n\n**The formula being implemented**\n\nThe Transformer computes $\\mathrm{Attention}(Q, K, V) = \\mathrm{softmax}(\\frac{QK^T}{\\sqrt{d_k}})V$, where $Q$, $K$ and $V$ are matrices of packed queries, keys and values [1].\n\n**Keras: `keras.layers.Attention`**\n\nThe `keras.layers.Attention` layer implements scaled dot-product attention and applies it to multiple sentences in a batch [3]. Géron uses it in a simplified Transformer that leaves out skip connections, layer normalization and Feed Forward blocks, and uses scaled dot-product attention instead of multi-head attention [4]:\n\n```python\nZ = encoder_in\nfor N in range(6):\n    Z = keras.layers.Attention(use_scale=True)([Z, Z])\n\nencoder_outputs = Z\nZ = decoder_in\nfor N in range(6):\n    Z = keras.layers.Attention(use_scale=True, causal=True)([Z, Z])\n    Z = keras.layers.Attention(use_scale=True)([Z, encoder_outputs])\n```\n\n- `[Z, Z]` passes the same sequence as both inputs, so each word is compared to every word in the same sentence, including itself [3][4].\n- `use_scale=True` adds a parameter that lets the layer *learn* how to downscale the similarity scores. The original Transformer instead always uses the fixed factor $\\sqrt{d_{keys}}$ [4].\n- `causal=True` makes each output token attend only to previous output tokens, not future ones [4].\n- The last layer uses the encoder outputs as keys and values and the decoder encodings as queries [3][4].\n\n**NumPy: Chollet's attention function**\n\nChollet writes attention with `np.einsum`, using learned dense projections for the query, key and value [5]:\n\n```python\ndef parameterized_attention(query, key, value):\n    query = query_dense(query)\n    key = key_dense(key)\n    value = value_dense(value)\n    scores = np.einsum(\"btd,bsd->bts\", query, key)\n    scores = softmax(scores, axis=-1)\n    outputs = np.einsum(\"bts,bsd->btd\", scores, value)\n    return output_dense(outputs)\n```\n\nThis version has no scaling step. Chollet says the authors added it afterward: when input vectors get long, dot-product scores can grow large and destabilize the softmax gradients, and scaling by the square root of the vector length fixes this [5].\n\n**Adding the scaling (my adaptation, not shown in the passages)**\n\nFollowing [1] and [5], you would divide the scores by $\\sqrt{d_k}$ before the softmax:\n\n```python\nd_k = query.shape[-1]\nscores = np.einsum(\"btd,bsd->bts\", query, key) / np.sqrt(d_k)\nscores = softmax(scores, axis=-1)\n```\n\nThis scaling keeps the softmax from saturating, which would otherwise produce tiny gradients [3]. To mask key/value pairs, as in the decoder's masked attention, you add a very large negative value to those scores just before the softmax [3]. The original paper describes this as setting them to −∞.",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Vaswani et al. (2017), Attention Is All You Need (arXiv:1706.03762v7)",
+          "pages": "4",
+          "section": "Scaled Dot-Product Attention",
+          "source_type": "paper",
+          "arxiv_id": "1706.03762v7"
+        },
+        {
+          "number": 2,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "559",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "559-560",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "560-562",
+          "section": "Attention Mechanisms",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "442-443",
+          "section": "15.3 The Transformer architecture",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "seconds": 13.7
+    }
+  ]
+}

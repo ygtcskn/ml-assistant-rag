@@ -1,0 +1,271 @@
+{
+  "id": "fcb2112b6fdf40639cf39fad3c87a8ee",
+  "updated": "2026-12-21T13:11:37",
+  "messages": [
+    {
+      "role": "user",
+      "content": "How do I turn text into numbers for a model?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "To turn text into numbers for a model, you must first translate the written word into tensors of numbers because deep learning models typically don't ingest raw data [1][5]. There are several approaches to building this numeric representation:\n\n1.  **Character-level encoding:** You can chop the input into a sequence of characters and assign each a unique index, potentially using regular expressions like \".\" to match any character [1].\n2.  **Word-level encoding:** You can break sentences apart on spaces and punctuation, then map each word to a unique numeric representation. Regular expressions like \"[\\w]+\" can grab consecutive non-whitespace characters to split text into words [1].\n3.  **Integer sequences (Tokenization):** A common approach is to tokenize a string by splitting inputs into tokens and mapping each token to an integer. This creates an integer sequence which serves as a natural numeric representation for text [4][5].\n4.  **Multi-hot encoding:** In specific cases, lists of integers representing sequences of words can be turned into a tensor of float32 data using multi-hot encoding [5].\n\nFor categorical attributes (which text often represents), you can use tools like Scikit-Learn's `OrdinalEncoder` to convert categories from text to numbers [3]. Once the text is converted to an integer sequence, you can further process it with embeddings or other techniques before feeding it into a model [4].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "384-385",
+          "section": "14.2 Preparing text data",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "381",
+          "section": "14 Text classification",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "66",
+          "section": "Prepare the Data for Machine Learning Algorithms",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "421-422",
+          "section": "15.1 The language model",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "179",
+          "section": "6.2 Developing a model",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "qwen3.5:9b",
+      "seconds": 8.5
+    },
+    {
+      "role": "user",
+      "content": "What are word embeddings and why are they better?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "Based on the provided passages, here is an explanation of word embeddings and their advantages over other encoding methods:\n\n**What are Word Embeddings?**\nAn `Embedding` layer acts as a dictionary that maps integer indices (representing specific words) to dense vectors [4]. When instantiated, its weights are initially random, but during training, these vectors are gradually adjusted via backpropagation. This process structures the space into something the downstream model can exploit, creating a representation specialized for the specific problem [4].\n\n**Why are they better than other methods?**\n\n1.  **Compared to Character-level and Word-level Encoding (Tokenization):**\n    *   **The Compression Analogy:** The search for an ideal tokenizer is like finding an ideal compression of input data; reducing token length compresses example length, while a small vocabulary reduces bytes per token [2].\n    *   **Limitations of Pure Approaches:** Character-level tokenization requires only a small vocabulary (e.g., 64 terms) but results in very long sequences. Conversely, word-level tokenization produces shorter outputs but quickly fills a large vocabulary (e.g., 2,000+ terms), which becomes unworkable for massive datasets with trillions of words [1].\n    *   **The Solution:** Word embeddings (often achieved via subword tokenization) aim to combine the best of both: the concise output of word-level encoding and the ability to encode a wide range of inputs with a small vocabulary, similar to character-level approaches [2]. Subword tokenization bridges the gap between these two extremes [1].\n\n2.  **Compared to Integer Sequences (One-Hot Encoding):**\n    *   **Structural Information:** When using one-hot encoding (which maps integers to vectors), you assume that different tokens are independent and orthogonal to one another [2]. For words, this assumption is wrong because they form a structured space where related words (like \"movie\" and \"film\") share information and should have similar or close vectors, not orthogonal ones [2].\n    *   **Model Performance:** Using simple integer sequences (one-hot) leads to inputs that are extremely large (e.g., a matrix of 600x30,000), causing models like LSTMs to train very slowly and achieve lower accuracy (e.g., 84%) compared to models using embeddings [2].\n    *   **Information",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "390-391",
+          "section": "14.2 Preparing text data",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 2,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "408-409",
+          "section": "14.5 Sequence models",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "451",
+          "section": "15.3 The Transformer architecture",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "410-411",
+          "section": "14.5 Sequence models",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "738-739",
+          "section": "Chapter 13: Loading and Preprocessing Data with TensorFlow",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "qwen3.5:9b",
+      "seconds": 12.8
+    },
+    {
+      "role": "user",
+      "content": "How does an encoder-decoder model translate a sentence?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "An encoder-decoder model translates a sentence by first using an **encoder** to process the entire source sequence (e.g., an English sentence) and convert it into a single, fixed-length vector representation that captures the meaning of the whole input [1][3][5]. This encoded representation serves as a compressed summary or \"bottleneck\" of the source text [1][5].\n\nNext, a **decoder** uses this encoded representation to generate the target sequence (e.g., the French translation) one token at a time [1][3][4]. The decoder operates in an auto-regressive manner:\n*   It starts with an initial \"seed\" token (such as `[start]`) and the encoder's output vector [3][5].\n*   At each step, it predicts the next word in the target sequence based on the previously generated words and the source information contained in the initial state [2][3][4].\n*   The predicted word is then fed back into the decoder as input for the next step, allowing it to build the sentence sequentially [2][3][4].\n*   This process continues until the model generates a stop token (such as `[end]`) or reaches the end of the desired sequence length [2][3].\n\nIn some implementations, the source sentence is reversed before being fed to the encoder so that the beginning of the sentence is processed last, ensuring this information is available in the final state vector which initializes the decoder [2]. The model effectively learns the conditional distribution $p(f \\mid e)$ of a target sentence $f$ given a source sentence $e$ through this architecture [1].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Cho et al. (2014), On the Properties of Neural Machine Translation: Encoder–Decoder Approaches (arXiv:1409.1259v2)",
+          "pages": "3-4",
+          "section": "Encoder--Decoder Approach",
+          "source_type": "paper",
+          "arxiv_id": "1409.1259v2"
+        },
+        {
+          "number": 2,
+          "book": "Aurélien Géron, Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow",
+          "pages": "542-543",
+          "section": "An Encoder–Decoder Network for Neural Machine Translation",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 3,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "428-430",
+          "section": "15.2 Sequence-to-sequence learning",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 4,
+          "book": "Vaswani et al. (2017), Attention Is All You Need (arXiv:1706.03762v7)",
+          "pages": "2-3",
+          "section": "Model Architecture",
+          "source_type": "paper",
+          "arxiv_id": "1706.03762v7"
+        },
+        {
+          "number": 5,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "433-434",
+          "section": "15.2 Sequence-to-sequence learning",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "qwen3.5:9b",
+      "seconds": 10.3
+    },
+    {
+      "role": "user",
+      "content": "How is BERT pre-trained?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "BERT is pre-trained using two unsupervised tasks rather than traditional left-to-right or right-to-left language models [2]. These tasks are masked language modeling (MLM) and next sentence prediction (NSP) [3].\n\n**Masked Language Modeling (MLM):**\n*   **Process:** A random sample of tokens in the input sequence is selected and replaced with a special `[MASK]` token, which the model then attempts to predict using cross-entropy loss [3][4].\n*   **Masking Strategy:** BERT uniformly selects 15% of the input tokens for possible replacement. Of these selected tokens, 80% are actually replaced with the `[MASK]` token, while 10% are left unchanged and 10% are replaced by a randomly selected vocabulary token [2][3].\n*   **Goal:** This allows the model to learn bidirectional representations by predicting a word based on its surrounding context, unlike classic causal language models that only look at past tokens [4].\n\n**Next Sentence Prediction (NSP):**\n*   **Process:** The model is trained to predict whether two sampled text segments follow each other in the original document. This is done as a binary classification task [3][5].\n*   **Data Generation:** Two spans of text are sampled from the corpus. 50% of the time, the second span is the actual next sentence following the first; 50% of the time, it is a random sentence [5].\n*   **Goal:** This objective was designed to improve performance on downstream tasks that require reasoning about relationships between pairs of sentences, such as Natural Language Inference [3].\n\nThe total training loss is the sum of the mean masked LM likelihood and the mean next sentence prediction likelihood [5].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Liu et al. (2019), RoBERTa: A Robustly Optimized BERT Pretraining Approach (arXiv:1907.11692v1)",
+          "pages": "2",
+          "section": "Background",
+          "source_type": "paper",
+          "arxiv_id": "1907.11692v1"
+        },
+        {
+          "number": 2,
+          "book": "Devlin et al. (2018), BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding (arXiv:1810.04805v2)",
+          "pages": "4",
+          "section": "Pre-training BERT",
+          "source_type": "paper",
+          "arxiv_id": "1810.04805v2"
+        },
+        {
+          "number": 3,
+          "book": "Liu et al. (2019), RoBERTa: A Robustly Optimized BERT Pretraining Approach (arXiv:1907.11692v1)",
+          "pages": "2",
+          "section": "Training Objectives",
+          "source_type": "paper",
+          "arxiv_id": "1907.11692v1"
+        },
+        {
+          "number": 4,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "455",
+          "section": "15.4 Classification with a pretrained Transformer",
+          "source_type": "book",
+          "arxiv_id": null
+        },
+        {
+          "number": 5,
+          "book": "Devlin et al. (2018), BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding (arXiv:1810.04805v2)",
+          "pages": "13",
+          "section": "Pre-training Procedure",
+          "source_type": "paper",
+          "arxiv_id": "1810.04805v2"
+        }
+      ],
+      "model": "qwen3.5:9b",
+      "seconds": 10.6
+    },
+    {
+      "role": "user",
+      "content": "What did RoBERTa change in that training?",
+      "scope": "all"
+    },
+    {
+      "role": "assistant",
+      "content": "RoBERTa changed BERT's pre-training tasks by removing the next sentence prediction (NSP) objective and modifying the masking strategy used during training [1][2][3].\n\nSpecifically, the changes included:\n*   **Removing Next Sentence Prediction:** RoBERTa removes the NSP loss entirely, whereas BERT originally included it as a binary classification task to predict if two text segments followed each other [1][2][3][5].\n*   **Dynamic Masking:** Instead of using a static masking pattern, RoBERTa dynamically changes the masking pattern applied to the training data. In this approach, 15% of tokens are selected for replacement; of those, 80% are replaced with the `[MASK]` token, while 10% remain unchanged and 10% are replaced with a random vocabulary token [2][3].\n*   **Masked Language Modeling Focus:** The primary task became masked language modeling (MLM), where the model predicts masked tokens based on their surrounding context, effectively learning bidirectional representations [2][3][5].\n\nThese modifications were made alongside other changes like training longer, using bigger batches, and training on more data to achieve state-of-the-art results [1][2][3].",
+      "sources": [
+        {
+          "number": 1,
+          "book": "Liu et al. (2019), RoBERTa: A Robustly Optimized BERT Pretraining Approach (arXiv:1907.11692v1)",
+          "pages": "10",
+          "section": "Conclusion",
+          "source_type": "paper",
+          "arxiv_id": "1907.11692v1"
+        },
+        {
+          "number": 2,
+          "book": "Liu et al. (2019), RoBERTa: A Robustly Optimized BERT Pretraining Approach (arXiv:1907.11692v1)",
+          "pages": "6-7",
+          "section": "RoBERTa",
+          "source_type": "paper",
+          "arxiv_id": "1907.11692v1"
+        },
+        {
+          "number": 3,
+          "book": "Liu et al. (2019), RoBERTa: A Robustly Optimized BERT Pretraining Approach (arXiv:1907.11692v1)",
+          "pages": "1",
+          "section": "Introduction",
+          "source_type": "paper",
+          "arxiv_id": "1907.11692v1"
+        },
+        {
+          "number": 4,
+          "book": "Liu et al. (2019), RoBERTa: A Robustly Optimized BERT Pretraining Approach (arXiv:1907.11692v1)",
+          "pages": "6-7",
+          "section": "RoBERTa",
+          "source_type": "paper",
+          "arxiv_id": "1907.11692v1"
+        },
+        {
+          "number": 5,
+          "book": "Francois Chollet, Matthew Watson, Deep Learning with Python, Third Edition",
+          "pages": "455",
+          "section": "15.4 Classification with a pretrained Transformer",
+          "source_type": "book",
+          "arxiv_id": null
+        }
+      ],
+      "model": "qwen3.5:9b",
+      "seconds": 9.7
+    }
+  ]
+}

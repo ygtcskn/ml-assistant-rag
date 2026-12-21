@@ -31,7 +31,7 @@ sources, with page numbers I can open and check. Getting there took a few steps:
 
 1. **Data handling:** getting the books and papers and turning them into clean text with page numbers.
 2. **Chunking:** cutting that text into passages that make sense on their own.
-3. **Embedding:** turning every passage into a vector, on my own GPU.
+3. **Embedding:** turning every passage into a vector, on my own NVIDIA RTX GPU.
 4. **Search:** finding the 5 passages that best match a question.
 5. **Generation:** writing an answer from those passages, with a citation after every sentence.
 6. **Evaluation:** testing search on its own, then grading the answers with a judge model.

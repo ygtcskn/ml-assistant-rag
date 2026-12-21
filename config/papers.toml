@@ -1,8 +1,9 @@
-# IDs include the revision printed on each local PDF. The filename stem is the document ID.
-# Page numbers count physical PDF pages starting at 1. The reference heading and optional
-# restart anchor delimit bibliography text for page matching, sometimes on the same page.
-# columns describes the typical body layout, year follows the filename, author is a citation label.
-# sha256 pins the downloaded arXiv source archive, which stays under data/papers/tex.
+# Facts about each paper
+# Page numbers are the PDF's own pages, starting at 1
+# arxiv_id has the version (v4), the same one as the PDF; the file name without .pdf is the paper's id
+# references_page: where the "References" heading is
+# resume_page, resume_at: the appendix after the references, and its first heading
+# sha256: checks the downloaded TeX source in data/papers/tex
 
 [[papers]]
 file = "brown_language-models-are-few-shot-learners_2020.pdf"
