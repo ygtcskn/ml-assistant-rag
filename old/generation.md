@@ -219,7 +219,7 @@ small, so to compare 9b with Claude and GPT I need an answer eval with more ques
 To give every LLM a score I need more than two questions. Claude drafted them (2026-12-17);
 I still have to check them against the PDFs, like I did with `questions.jsonl`.
 
-**`eval/questions.jsonl`** stays the one list of questions. Four new unanswerable ones were
+**`../eval/questions.jsonl`** stays the one list of questions. Four new unanswerable ones were
 added after h16 (GNN), on topics that sound like the books but aren't in them. Claude searched
 the chunks for each topic first: no hits.
 - h17 normalizing flows, h18 DP-SGD / differential privacy, h19 label smoothing, h20 conformal
@@ -227,7 +227,7 @@ the chunks for each topic first: no hits.
 - The search eval skips questions with no answers, so Hit@5 and MRR don't change; the
   "unanswerable" part of its output just lists 5 questions now instead of 1.
 
-**`eval/answer_eval.jsonl`** (new): which questions the answer eval uses, and for each one the
+**`../eval/answer_eval.jsonl`** (new): which questions the answer eval uses, and for each one the
 **key points** a correct answer must contain, in my own words (no quotes from the books, so it
 can go in git).
 - 21 questions: 16 answerable + the 5 unanswerable (their key points are empty, the right answer
@@ -316,7 +316,7 @@ How it got there (9b answers, Claude checked the flags against the passages):
   those 3 went away, the real ones stayed (h06 bias reversed, h07 10 GB, g47 "predict all
   positive"), and 2 new fair ones came up (claims the passages don't support).
 - Many missed key points were my fault: book examples, authors, code, or 2-3 ideas in one point,
-  where the judge flipped between runs (h08, h11). So I rewrote `eval/answer_eval.jsonl`: each key
+  where the judge flipped between runs (h08, h11). So I rewrote `../eval/answer_eval.jsonl`: each key
   point is one core idea (56 in all), and examples/authors/code are a separate `details` list (32).
   The judge reads them from that file, not from the old copy inside the answer files.
 
@@ -431,7 +431,7 @@ What's behind the numbers (Claude read the answers):
   so the order probably holds, but I can't tell how kind the judge is without a check by hand or
   a judge from another company.
 - `cited_share` has to be read with the answer's style in mind (paragraph citations, code).
-- h03's key point needs fixing in `eval/answer_eval.jsonl` (move it to details, or drop it).
+- h03's key point needs fixing in `../eval/answer_eval.jsonl` (move it to details, or drop it).
 
 ## Still to do
 
@@ -439,9 +439,9 @@ What's behind the numbers (Claude read the answers):
 - [x] Ask a question the books don't cover (GNN message passing): does it say "I couldn't find
       this in the books"?
 - [x] Start the ladder with `qwen3.5:0.8b`
-- [ ] Check the key points and details in `eval/answer_eval.jsonl` against the PDFs (especially
-      g47: Dixon says ROC is robust to imbalance, Géron says prefer the PR curve when positives
-      are rare)
+- [ ] Check the key points and details in `../eval/answer_eval.jsonl` against the PDFs (especially
+  g47: Dixon says ROC is robust to imbalance, Géron says prefer the PR curve when positives
+  are rare)
 - [x] Build the answer eval script so the models get a score, not just my impression
 - [ ] Spot-check about 10 judge verdicts by hand (key points marked covered / not covered)
 - [ ] Move up the ladder to API models (Claude Haiku → Sonnet → Opus, then OpenAI); when Claude

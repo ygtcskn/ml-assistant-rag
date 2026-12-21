@@ -22,7 +22,7 @@ For papers, page 1 always means the first physical page of the PDF.
 ## Building the paper index
 
 The five-book index is a prerequisite for the app. No book preprocessing or embedding
-command needs to run again when adding papers. Keep the 20 matching PDFs in `data/papers/`
+command needs to run again when adding papers. Keep the 20 matching PDFs in `../data/papers`
 with the filenames in [the catalog](../config/papers.toml). The PDFs, source archives,
 chunk text and vectors are local, Git-ignored data.
 

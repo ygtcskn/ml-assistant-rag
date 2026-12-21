@@ -5,8 +5,6 @@
   <img src="docs/images/papers.png" alt="Some of the 20 research papers in the assistant" width="49%">
 </p>
 
-<!-- Space for a screenshot or GIF of the app, to be added later. -->
-
 My previous project, [Fantezi Analiz](https://github.com/ygtcskn/fantasy-analysis-project), has an
 AI assistant for Süper Lig statistics. It answers by calling tools: for a question like "Who led the
 league in goals in 2023/24?" the model asks for a leaderboard, I check the request against the tool's
@@ -50,17 +48,16 @@ ml-assistant-rag/
 │   ├── pages/         the "How it's built" pages, also shown in the app
 │   └── images/        pictures for this README
 ├── eval/              test questions and answer checklists
-├── src/ml_assistant_rag/
-│   ├── pdf_reader.py, text_cleaner.py, processed_books.py    books: PDF to clean text
-│   ├── download_papers.py, tex_reader.py, tex_cleaner.py,
-│   │   paper_pages.py, papers.py                              papers: LaTeX to clean text
-│   ├── chunker.py, headings.py                                passages
-│   ├── embedder.py, search.py                                 vectors and search
-│   ├── generator.py                                           answers with citations
-│   ├── evaluate.py, evaluate_answers.py, judge_answers.py     evaluation
-│   ├── api/api.py                                             FastAPI backend
-│   └── ui/                                                    Streamlit app
-└── PROJECT_JOURNEY.md the whole project, step by step
+└── src/ml_assistant_rag/
+    ├── pdf_reader.py, text_cleaner.py, processed_books.py    books: PDF to clean text
+    ├── download_papers.py, tex_reader.py, tex_cleaner.py,
+    │   paper_pages.py, papers.py                              papers: LaTeX to clean text
+    ├── chunker.py, headings.py                                passages
+    ├── embedder.py, search.py                                 vectors and search
+    ├── generator.py                                           answers with citations
+    ├── evaluate.py, evaluate_answers.py, judge_answers.py     evaluation
+    ├── api/api.py                                             FastAPI backend
+    └── ui/                                                    Streamlit app
 ```
 
 ## Additional documents
@@ -74,23 +71,23 @@ ml-assistant-rag/
 | [Generation](docs/pages/generation.md) | The prompt, the citations and the local Qwen3.5 9B model |
 | [Retrieval evaluation](docs/pages/retrieval_evaluation.md) | Testing search with Hit@5 and MRR |
 | [LLM as judge](docs/pages/llm_as_judge.md) | Grading the answers against a checklist with Claude Opus 5.5 |
-| [Project journey](PROJECT_JOURNEY.md) | Everything above in one long story, with the mistakes included |
 
-## LaTeX pipeline flow
+## Pipeline flow
 
-The papers don't go through the PDF cleaning at all. I use their LaTeX source and only go back to
-the PDF to find the page of each passage.
+The books and the papers are cleaned in different ways: the books from their PDFs, the papers from
+their LaTeX source. After that, both go through the same steps.
 
-```mermaid
-flowchart TD
-    A["config/papers.toml<br>20 papers: arXiv id and SHA-256"] --> B["download_papers.py<br>download the LaTeX source and check its SHA-256"]
-    B --> C["tex_reader.py<br>follow the included files in order, in memory"]
-    C --> D["tex_cleaner.py<br>keep abstract, sections and math<br>drop formatting and bibliography"]
-    D --> E["chunker.py<br>512-token passages, a new one at every section"]
-    E --> F["paper_pages.py<br>find each passage's PDF page<br>with four-word runs found on only one page"]
-    F --> G["embedder.py<br>Qwen3-Embedding-4B vectors"]
-    G --> H[("data/embeddings<br>searched together with the books")]
-```
+![Books and papers are cleaned in their own way, then chunked, embedded and searched together. The 5 passages found for a question go to Qwen3.5 9B, which writes an answer with page citations.](docs/images/pipeline-flow.svg)
+
+[LaTeX source](docs/images/pipeline-flow.tex)
+
+## Streamlit and FastAPI
+
+The app has two parts. The [FastAPI backend](src/ml_assistant_rag/api/api.py) does the search and
+writes the answer, and streams it back while the model is still writing. The
+[Streamlit app](src/ml_assistant_rag/ui/) is the front end: you ask questions in a chat, see the
+sources next to it, pick the model and go back to earlier chats. It also shows the "How it's built"
+pages.
 
 ## Copyright
 

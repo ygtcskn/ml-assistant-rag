@@ -1,7 +1,7 @@
 # App notes
 
 How I turn the pipeline into an app: a FastAPI backend that answers questions, and later a
-Streamlit page on top of it. The books are copyrighted and `data/` stays out of git, so this app
+Streamlit page on top of it. The books are copyrighted and `../data` stays out of git, so this app
 runs on my own computer only.
 
 The app uses Qwen3-Embedding-4B for dense search and `qwen3.5:9b` in Ollama for answers.
@@ -16,7 +16,7 @@ checks](papers.md) for indexing instructions and the effect on book retrieval.
 
 ## The plan
 
-1. **FastAPI** (`src/ml_assistant_rag/api/api.py`): `/ask` takes a question and a model and sends
+1. **FastAPI** (`../src/ml_assistant_rag/api/api.py`): `/ask` takes a question and a model and sends
    back the answer, its numbered sources and the time it took. Also `/health` and `/models`.
 2. **Streamlit**: a question box, a model menu, the answer and the sources underneath. It only
    calls the API, so the embedder isn't loaded twice.
@@ -51,7 +51,7 @@ What I notice:
 
 ## Step 2: the Streamlit page
 
-`src/ml_assistant_rag/ui/app.py` is the page: a model menu, a question box and an Ask button. It
+`../src/ml_assistant_rag/ui/app.py` is the page: a model menu, a question box and an Ask button. It
 never loads a model or the books; it asks the API (`GET /models`, `POST /ask`) and shows what
 comes back. Run it in a second terminal while the API runs in the first:
 `uv run streamlit run src/ml_assistant_rag/ui/app.py`, then open http://localhost:8501.
@@ -125,7 +125,7 @@ What I notice: "New chat" throws the old chat away, and a refresh or a Streamlit
 everything too, because `st.session_state` only lives as long as the browser tab.
 
 **Recent chats, saved to disk.** So the old chats aren't lost:
-- `src/ml_assistant_rag/ui/chats.py` (no Streamlit in it): `new_chat_id` (a random uuid),
+- `../src/ml_assistant_rag/ui/chats.py` (no Streamlit in it): `new_chat_id` (a random uuid),
   `save_chat` writes `data/chats/<id>.json` with `id`, `updated` and `messages`, `load_chats`
   reads them all back, oldest first. `CHATS_DIR` is in `config.py`. `data/` is git-ignored, which
   is right because the answers quote the books.
@@ -176,7 +176,7 @@ passages about something else (step C).
 - [x] Check `/health` (3,087 chunks, Qwen3-Embedding-4B, dense) and both answer routes with
       local `qwen3.5:9b`, including unknown model (400) and empty question (422) checks.
 - [ ] Check `/ask` with Haiku.
-- [x] Add an empty `src/ml_assistant_rag/api/__init__.py`
+- [x] Add an empty `../src/ml_assistant_rag/api/__init__.py`
 - [x] Show a single page as "277" instead of "277-277"
 - [x] Stream the answer word by word
 - [ ] Clear error messages when Ollama or the Claude API fails (now a plain 500)
@@ -187,7 +187,7 @@ passages about something else (step C).
 - [ ] Chat history, in three steps:
   - [x] A: the page remembers earlier questions and answers (`st.session_state`, `st.chat_message`,
         `st.chat_input`); the LLM still sees only the newest question
-  - [x] A+: recent chats in the sidebar, each chat saved as a JSON file in `data/chats/`
+  - [x] A+: recent chats in the sidebar, each chat saved as a JSON file in `../data/chats`
   - [x] B: the LLM remembers too (course M4 `call_llm_with_context`): send the last N questions
         and answers, the 5 passages only with the newest question
   - [ ] C: search understands follow-ups ("what does it do at inference?"): rewrite the

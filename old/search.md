@@ -7,7 +7,7 @@ about the search on top of them.
 ## Goal
 
 Compare three ways to search the same 2,835 chunks, with the same test questions
-(`eval/questions.jsonl`) and the same eval (`evaluate.py`: Hit@5 and MRR), so the only thing
+(`../eval/questions.jsonl`) and the same eval (`evaluate.py`: Hit@5 and MRR), so the only thing
 that changes between runs is the search method:
 
 1. **Dense** (what I had first): search by meaning with bge-small vectors.

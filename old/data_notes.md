@@ -128,7 +128,7 @@ embedding model. A real example of why I need smaller chunks than a page.
 ## Bookmarks
 
 Most PDFs have bookmarks (the clickable table of contents in the viewer's sidebar).
-`scripts/show_bookmarks.py` prints them with `doc.get_toc()`. Each bookmark has a
+`scripts` prints them with `doc.get_toc()`. Each bookmark has a
 level, a title and a page. Bookmark pages count from 1, so index = page − 1.
 
 Check: Huyen's chapter 1 bookmark points to index 24, the same page I found by hand.
@@ -219,7 +219,7 @@ its label and the raw text. First run:
 The page counts are exactly end − start + 1, so the ranges are read correctly.
 
 Chollet, Huyen and Géron start at page 1, and the last label equals the number of
-pages. `scripts/check_labels.py` confirms it: it compares every content page's label
+pages. `scripts` confirms it: it compares every content page's label
 with the one before, and in these three books every label is exactly one higher than
 the last. No gaps, and no labels that aren't numbers.
 
@@ -230,7 +230,7 @@ numbers are missing somewhere.** The offset is index − 22 at the start (index 
 is somewhere after index 82. Either way, this is exactly where a fixed offset would
 have given wrong page numbers in citations.
 
-`scripts/check_labels.py` found where. There are 5 jumps, and each one skips exactly
+`scripts` found where. There are 5 jumps, and each one skips exactly
 one number:
 
 | Index | Label | Comes after | Missing |
@@ -383,7 +383,7 @@ answers turn out bad later, I can come back to this.
 
 ## Words broken at line ends
 
-`scripts/check_hyphens.py` finds every line (after NFKC) that ends with a hyphen and
+`scripts` finds every line (after NFKC) that ends with a hyphen and
 counts the word pairs on both sides of the break. It looks for three hyphens: the normal
 `-`, the special `‐` (U+2010) and the invisible soft hyphen `\xad` (U+00AD).
 
@@ -437,7 +437,7 @@ tell them apart.
 
 **But the book itself can (mostly).** Idea: a word that was only broken by the layout
 probably also appears whole somewhere else in the book, and a real hyphenated word
-probably also appears with its hyphen in the middle of a line. `scripts/check_dictionary.py`
+probably also appears with its hyphen in the middle of a line. `scripts`
 counts every word in Dixon, then checks for each line-end break which form shows up
 elsewhere:
 
@@ -579,7 +579,7 @@ line that contains `|`, the O'Reilly footer marker.
 
 ### O'Reilly (Huyen, Géron)
 
-`scripts/check_footers.py` looks at the last line with text on every content page and
+`scripts` looks at the last line with text on every content page and
 checks whether it ends with `| <page label>` or starts with `<page label> |`.
 
 **No page matched either pattern.** The footer isn't one line like `Get the Data | 53`,
@@ -618,7 +618,7 @@ So a page can have two things at the bottom that aren't main text: a footnote an
 footer. Earlier I found that O'Reilly footnotes come out at the **start** of the page text,
 even though they're printed at the bottom.
 
-**In the extracted text** (`scripts/show_page_edges.py` prints the first and last lines
+**In the extracted text** (`scripts` prints the first and last lines
 of chosen pages), Huyen index 25 and 26:
 
 ```
@@ -726,7 +726,7 @@ footnotes are **not always** at the end. Not checked yet where this one ends up.
 
 Rule idea for Chollet: if the first line is the page's label, remove the first 2 lines.
 
-**Checked on every page** (`scripts/check_headers.py`, function
+**Checked on every page** (`scripts`, function
 `manning_header_size(lines, label)`): **all 608 content pages start with their own page
 number.** Not a single exception, and there are no empty pages in Chollet's range.
 
@@ -775,7 +775,7 @@ Rule idea for Springer:
 - **Footer:** if the last line is the label and the line 4 from the end starts with `©`,
   remove the last 4 lines.
 
-**Checked on every page** (`scripts/check_headers.py`, functions
+**Checked on every page** (`scripts`, functions
 `springer_header_size(lines, label)` and `springer_footer_size(lines, label)`), all 534
 content pages:
 
@@ -887,7 +887,7 @@ Captions aren't noise like headers: `Figure 5-16. Instruction hierarchy …` say
 figure shows, so they're worth keeping. What I wanted to know is how each book writes
 them, and whether they land cleanly between sentences or in the middle of one.
 
-`scripts/check_captions.py` looks at the text **after** removing headers and footers. It
+`scripts` looks at the text **after** removing headers and footers. It
 finds lines that **start** with `Figure`, `Table`, `Fig` or `Tab`, turns every number into
 `N` to see the "shape" (`Figure 5-16.` → `Figure N-N.`), and prints 5 random ones with the
 line before and after.
@@ -938,7 +938,7 @@ the main text is a number glued to a word (`ning”.9 These kernelized`). Cholle
 usually at the **end** of the page with a tab after the number, but not always (index 296).
 I hadn't seen one in Dixon.
 
-`scripts/check_footnotes.py` runs on `clean_book` (headers and footers already gone) and
+`scripts` runs on `clean_book` (headers and footers already gone) and
 finds lines that start with a 1–2 digit number, then spaces or tabs, then something else.
 For each one it notes where on the page it is (top = first 5 lines, bottom = last 5,
 otherwise middle), the separator, and the first character after it.
@@ -1010,7 +1010,7 @@ might be the better way to find them. Not checked yet.
 Also: the marks in the main text will come out as numbers glued to words (`bagging1`,
 `performance.2`, `Model,1`). That's noise for search too.
 
-**Font size and position on Géron 193** (`../scripts/count_font_sizes.py`, reads the page with
+**Font size and position on Géron 193** (`scripts`, reads the page with
 `get_text("dict")` and prints every line's top edge `y` and its biggest font size). The
 page is 662 points high.
 
@@ -1035,7 +1035,7 @@ That's one page of one book. Other things in a book might be small too (code, ta
 sidebars, Chollet's code notes), so the next question is which sizes each book uses, and
 whether the footnote size is used only for footnotes.
 
-**Font sizes in every book** (`scripts/count_font_sizes.py`: all content pages, raw, every
+**Font sizes in every book** (`scripts`: all content pages, raw, every
 line counted by its biggest size; "bottom" = share of those lines in the lowest quarter of
 the page; one random example per size). The rows that matter:
 
@@ -1090,7 +1090,7 @@ Something I noticed on all three screenshots: there's a **short line drawn above
 footnotes**. That might be another way to find them (everything below it), but I haven't
 looked at drawings yet.
 
-**Drawn lines on the three screenshot pages** (`scripts/show_lines.py`: everything from
+**Drawn lines on the three screenshot pages** (`scripts`: everything from
 `page.get_drawings()` that's at most 2 points high and at least 20 points long, so flat
 horizontal lines):
 
@@ -1131,7 +1131,7 @@ check on every page that the short line only shows up above footnotes.
 
 The marks in the text (`bagging1`) are a separate step.
 
-**Drawn lines in every book** (`scripts/count_short_lines.py`: every flat line, at most 2
+**Drawn lines in every book** (`scripts`: every flat line, at most 2
 points high and at least 20 long, on every content page, counted by rounded length;
 "pages" = how many different pages have that length; "bottom" = share in the lowest
 quarter of the page):
@@ -1229,7 +1229,7 @@ pattern as Chollet (NewBaskerville 10.0 → 8.5) and O'Reilly (MinionPro 10.5 �
 I can't tell the exact size. Dixon's font names are scrambled (`BvvpydFykrbnTimes-Roman`),
 so the same font might show up under different names.
 
-**Cross-check: footnote areas vs footnote font** (`scripts/check_footnote_areas.py`). It
+**Cross-check: footnote areas vs footnote font** (`scripts`). It
 uses the real `footnote_area` from `pdf_reader.py`, sorts every line of every page into
 "inside an area" or "outside", takes the most common size + font **inside** as the book's
 footnote style, and then lists the two suspicious groups: footnote style **outside** the
@@ -1415,7 +1415,7 @@ I'm **leaving them as they are** for now:
 If the evaluation later shows that marks hurt retrieval, I'll come back to it with the
 layout idea above.
 
-**Changed my mind: fixing them after all.** First a check (`scripts/check_footnote_marks.py`):
+**Changed my mind: fixing them after all.** First a check (`scripts`):
 for each page, read the footnote numbers (the number at the start of each line in the
 footnote area, pattern `\s*(\d{1,2})\D`, so years like `2014` don't count), then find
 every 1–2 digit span in the main text that's **smaller** than the biggest text in its
@@ -1576,7 +1576,7 @@ keeps only lines with text) and **indentation** (`read_pages` keeps each line's 
 
 ### A first look at one page per book (`show_paragraphs.py`)
 
-`scripts/show_paragraphs.py` prints the first 25 lines of index 82 from `clean_book`, with
+`scripts` prints the first 25 lines of index 82 from `clean_book`, with
 each line's length in characters.
 
 **Chollet (p. 59): lines that go on end with a space.** Every line in the middle of a
@@ -1627,7 +1627,7 @@ sentence goes on with a small letter: `'which we recognize as a pdf of the distr
 
 ### How lines end in every book (`check_line_endings.py`)
 
-`scripts/check_line_endings.py` looks at the last character of every line (except the last
+`scripts` looks at the last character of every line (except the last
 line of each page) and counts the kinds, with 3 random samples each.
 
 | Ending | Chollet | Huyen | Géron | Dixon |
@@ -1661,7 +1661,7 @@ line of each page) and counts the kinds, with 3 random samples each.
 
 ### Are paragraph ends shorter? (`check_line_lengths.py`)
 
-`scripts/check_line_lengths.py` groups lines (spaces at the end cut off) by length in steps
+`scripts` groups lines (spaces at the end cut off) by length in steps
 of 10 characters, and counts per group: lines ending with a letter, lines ending with
 `. : ? !`, and (Chollet) how many of those had the trailing space, meaning the paragraph
 goes on. Chollet's space works as the answer key.
@@ -1698,7 +1698,7 @@ them), the left edge (indent) and the right edge.
 
 ### The layout of index 82 (`show_layout.py`)
 
-`scripts/show_layout.py` reads index 82 straight from the PDF with `text_lines` and prints
+`scripts` reads index 82 straight from the PDF with `text_lines` and prints
 for every line: `y`, the gap to the line before, the left and right edge (from the spans'
 boxes), the height, and the start of the text.
 
@@ -1741,7 +1741,7 @@ case. The gap or indent should.
 
 ### Gaps and left edges over every page (`count_gaps.py`)
 
-`scripts/count_gaps.py` goes through all content pages straight from the PDF and counts
+`scripts` goes through all content pages straight from the PDF and counts
 the gap between lines (one decimal, only gaps between 0 and 40) and the left edge (whole
 number), top 10 each, with the first line seen after each gap.
 
@@ -1771,7 +1771,7 @@ plus a 12-point indent. Chollet has the trailing space as a text rule anyway.
 
 ### Testing the rules (`check_paragraph_starts.py`)
 
-`scripts/check_paragraph_starts.py` has the rule in `is_paragraph_start(gap, left,
+`scripts` has the rule in `is_paragraph_start(gap, left,
 publisher)`: Springer → the left edge is between 63 and 68; everyone else → the gap is 15
 or more. It counts the starts on all content pages and prints 8 random ones as
 `end of the line before | start of this line`. It also counts starts that come right after
@@ -1913,7 +1913,7 @@ gone and there's a break after the header (removed later by the header rule).
 
 ### Looking at the paragraphs (`check_paragraphs.py`)
 
-`scripts/check_paragraphs.py` splits every cleaned page at the empty lines and counts the
+`scripts` splits every cleaned page at the empty lines and counts the
 paragraphs and their words. It also finds lines that look like captions (`Figure 5-16`,
 `Fig. 9.3`, `Table 1.2` at the start of a line) and checks whether they start a paragraph.
 (My first run came from an old copy of the code, which gave one paragraph per page. Run it in
@@ -1952,7 +1952,7 @@ before bullets, headings and code. One normal paragraph after another has the no
 (`'…forward pass.'` | `'Preprocessing is included by default…'`). My earlier test only checked
 that the starts it found were right, not which ones it missed.
 
-So I checked the indent. `scripts/check_chollet_indent.py` takes, per page, the most common
+So I checked the indent. `scripts` takes, per page, the most common
 left edge as "normal", and for every pair of lines with a normal gap (under 15) it measures
 how far the second line is shifted from normal. The line before tells me what should happen
 (Chollet's answer key): no space at the end + `. : ? !` → paragraph ends; space at the end →
@@ -2003,7 +2003,7 @@ need the font, and only `pdf_reader.py` still sees fonts.
 
 ### Which font is code? (`check_code_fonts.py`)
 
-`scripts/check_code_fonts.py` looks at every line of every content page. If all of a line's
+`scripts` looks at every line of every content page. If all of a line's
 text is in one font, the line counts as "whole" for that font. Otherwise every font on the
 line counts as "mixed". Top 10 fonts per book by whole lines, with 2 samples each.
 
@@ -2038,7 +2038,7 @@ line counts as "mixed". Top 10 fonts per book by whole lines, with 2 samples eac
 
 Rule: a line is code if **every** piece of text on it is in the book's code font family
 (name starts with `JetBrainsMono` for Chollet, `UbuntuMono` for Huyen and Géron, any style).
-`scripts/check_code_lines.py` has it in `is_code_line(spans, code_font)` and also collects
+`scripts` has it in `is_code_line(spans, code_font)` and also collects
 code lines that mix styles, and normal lines that have some code words in them.
 
 | Book | Code lines | …mixing styles | Normal lines with code words |
@@ -2107,7 +2107,7 @@ one page meets the next.
 
 ### What the page breaks look like (`check_page_seams.py`)
 
-`scripts/check_page_seams.py` runs `clean_book` and looks at every pair of neighbouring
+`scripts` runs `clean_book` and looks at every pair of neighbouring
 pages: the last line of the first page and the first line of the next. Pairs where one page
 has no text are only counted.
 
@@ -2255,7 +2255,7 @@ empty line (`PAGE_BREAK = "\n\n"`) between them. It also returns `starts`: one
 text and no footnotes are skipped and get no start. No join rule yet: every page break is a
 paragraph break, and footnotes go right after their page.
 
-`scripts/check_join_pages.py` checks that every page's text really begins at its position
+`scripts` checks that every page's text really begins at its position
 (`text.startswith(page_text, position)`), that the positions only go up, and that no lines
 got lost.
 
@@ -2424,7 +2424,7 @@ Chunking it is in `chunking.md`.
 - [x] Step A: join pages into one text with page starts (`join_pages`; every page found at its position, no lines lost)
 - [x] Step B: the join rule (paragraphs and listings that run on, footnotes after the paragraph) (120 / 66 / 194 / 158 paragraphs, 37 / 4 / 24 / 0 listings, all as predicted)
 - [x] Step C: join the words broken across two pages (16 joined, only Dixon's caption case left)
-- [x] Save the joined books to `data/processed/` (`processed_books.py`: `.txt` + `.pages.json` per book; first run said False because of 2 typos, fixed and saved again)
+- [x] Save the joined books to `../data/processed` (`processed_books.py`: `.txt` + `.pages.json` per book; first run said False because of 2 typos, fixed and saved again)
 - [ ] Later: measure how much math each book has, and test formula questions in evals (math kept as it is for version 1)
 - [x] Find what footnotes look like in each book (`check_footnotes.py`: O'Reilly at the top with `N `, Chollet `N\t ` shared with code notes, Dixon none found)
 - [ ] O'Reilly: where does the footnote block at the top of a page end?
@@ -2458,5 +2458,5 @@ Chunking it is in `chunking.md`.
 - [ ] Decide whether to drop Part divider pages (Dixon 210, 297; Géron 306)
 - [ ] Huyen: open pages 109 and 454 (probably full-page figures)
 - [x] Check that Géron's Index starts on a new page (it does, at 830)
-- [x] Write the settings file with the facts for each book (`config/books.toml`)
-- [x] Read `config/books.toml` with Python to check it (`config.py` reads all four books)
+- [x] Write the settings file with the facts for each book (`../config/books.toml`)
+- [x] Read `../config/books.toml` with Python to check it (`config.py` reads all four books)

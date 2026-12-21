@@ -1,0 +1,78 @@
+% Compile with pdflatex pipeline-flow.tex. Convert the PDF with pdftocairo -svg
+% pipeline-flow.pdf pipeline-flow.svg to regenerate the README image.
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta}
+
+% The Streamlit dark theme used by the app, with Streamlit's red, orange and blue.
+\definecolor{Paper}{HTML}{171614}
+\definecolor{Surface}{HTML}{211F1C}
+\definecolor{Raised}{HTML}{2D2B27}
+\definecolor{Line}{HTML}{4A4742}
+\definecolor{Ink}{HTML}{FAFAFA}
+\definecolor{Muted}{HTML}{A8A39C}
+\definecolor{Red}{HTML}{FF4B4B}
+\definecolor{Orange}{HTML}{FFA421}
+\definecolor{Blue}{HTML}{60B4FF}
+
+\newcommand{\cardtitle}[1]{{\fontsize{14.5bp}{16bp}\selectfont\bfseries #1}}
+\newcommand{\detail}[1]{{\fontsize{10.8bp}{12bp}\selectfont\color{Muted}#1}}
+
+\begin{document}
+\sffamily
+\begin{tikzpicture}[
+  x=1bp, y=1bp,
+  card/.style={
+    draw=Line, fill=Surface, text=Ink, line width=.8bp, rounded corners=9bp,
+    text width=148bp, minimum height=56bp, inner xsep=8bp, inner ysep=6bp, align=center
+  },
+  book card/.style={card, draw=Orange!65!Line},
+  paper card/.style={card, draw=Blue!65!Line},
+  source/.style={card, draw=Red!72!Line, fill=Raised},
+  book source/.style={book card, fill=Raised},
+  paper source/.style={paper card, fill=Raised},
+  connector/.style={draw=Red, line width=1.15bp, rounded corners=7bp},
+  flow/.style={connector, -{Stealth[length=6bp,width=5.1bp]}},
+  book flow/.style={flow, draw=Orange},
+  paper flow/.style={flow, draw=Blue},
+]
+\path[use as bounding box] (0,0) rectangle (782,455);
+\path[fill=Paper, rounded corners=16bp] (0,0) rectangle (782,455);
+\node[anchor=west, inner sep=0, text=Ink, font=\fontsize{27bp}{30bp}\selectfont\bfseries]
+  at (27,421) {Pipeline flow};
+\draw[draw=Line, line width=.7bp] (27,397) -- (755,397);
+
+% The two kinds of sources, each cleaned in its own way.
+\node[book source] (books) at (109,351) {\cardtitle{Books}};
+\node[book card] (bookclean) at (297,351) {\cardtitle{PDF cleaning}};
+\node[paper source] (papers) at (109,247) {\cardtitle{Papers}};
+\node[paper card] (paperclean) at (297,247) {\cardtitle{LaTeX cleaning}};
+
+% The steps both share.
+\node[card] (chunking) at (485,299) {\cardtitle{Chunking}\\[4bp]\detail{4,223 passages, 512 tokens}};
+\node[card] (embedding) at (673,299) {\cardtitle{Embedding}\\[4bp]\detail{Qwen3-Embedding-4B, GPU}};
+\node[card] (search) at (673,143) {\cardtitle{Dense search}\\[4bp]\detail{Dot product, top 5 passages}};
+\node[source] (question) at (673,48) {\cardtitle{Question}\\[4bp]\detail{Asked in the app}};
+\node[card] (generation) at (485,143) {\cardtitle{Generation}\\[4bp]\detail{Qwen3.5 9B with Ollama}};
+\node[source] (answer) at (297,143) {\cardtitle{Cited answer}\\[4bp]\detail{Streamlit app, page citations}};
+
+\draw[book flow] (books.east) -- (bookclean.west);
+\draw[paper flow] (papers.east) -- (paperclean.west);
+\draw[book flow] (bookclean.east) -| (chunking.north);
+\draw[paper flow] (paperclean.east) -| (chunking.south);
+\draw[flow] (chunking.east) -- (embedding.west);
+\draw[flow] (embedding.south) -- (search.north);
+\draw[flow] (question.north) -- (search.south);
+\draw[flow] (search.west) -- (generation.east);
+\draw[flow] (generation.west) -- (answer.east);
+
+% Legend.
+\draw[book flow] (27,48) -- (49,48);
+\node[anchor=west, inner sep=0] at (57,48) {\detail{Books}};
+\draw[paper flow] (124,48) -- (146,48);
+\node[anchor=west, inner sep=0] at (154,48) {\detail{Papers}};
+\draw[flow] (227,48) -- (249,48);
+\node[anchor=west, inner sep=0] at (257,48) {\detail{Shared steps}};
+\end{tikzpicture}
+\end{document}

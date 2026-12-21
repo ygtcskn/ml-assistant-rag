@@ -71,7 +71,7 @@ Our first copy of Dixon's book had only 300 pages. Its table of contents listed 
 
 Page length was a poor way to identify useful material. A back cover could contain hundreds of words about machine learning, while an important figure might occupy a page with almost no text. We used bookmarks and visual checks to find the start of the first chapter and the end of the content.
 
-We put each book's filename, title, authors, publisher, page range, chapter level, code font and footnote settings in `config/books.toml`. That let us describe differences between books in one place.
+We put each book's filename, title, authors, publisher, page range, chapter level, code font and footnote settings in `../config/books.toml`. That let us describe differences between books in one place.
 
 ### 1.2 Keep three kinds of page number straight
 
@@ -214,7 +214,7 @@ For BGE we added the model's retrieval instruction to the question. The Qwen3 mo
 
 ### 3.3 Save the index and detect stale results
 
-We gave every embedding model a separate directory under `data/embeddings/`. For each document we saved two files.
+We gave every embedding model a separate directory under `../data/embeddings`. For each document we saved two files.
 
 - **`.npy`** contains the matrix of vectors. Row number *n* belongs to passage number *n* in the corresponding list.
 - **`.meta.json`** records the model, number of rows, vector size and a fingerprint computed from the ordered passage IDs and text.
@@ -243,7 +243,7 @@ We also projected BGE's 384-dimensional vectors into two dimensions with **t-SNE
 
 ### 4.1 Build an answer key
 
-We created `eval/questions.jsonl` with 16 hand-picked questions and 56 questions written from sampled passages, 14 per book. They covered definitions, comparisons, formulas, code, advice and questions that named authors. One hand-picked question about graph neural networks had no known answer in the four books.
+We created `../eval/questions.jsonl` with 16 hand-picked questions and 56 questions written from sampled passages, 14 per book. They covered definitions, comparisons, formulas, code, advice and questions that named authors. One hand-picked question about graph neural networks had no known answer in the four books.
 
 That gave us **71 questions with known pages** for the first retrieval comparison. Each question could have several acceptable document and page ranges. We used page numbers because chunk IDs could change when we rebuilt the index.
 
@@ -449,7 +449,7 @@ We built the interface in stages.
 2. **Readable citations.** A passage entirely on page 277 now appeared as `p. 277`. Longer passages used a range. We put the source list under each answer so earlier citations stayed with the answer they belonged to.
 3. **Streaming.** The API sent one JSON event per line. The first event carried the sources, the next events carried text and the last one held the elapsed time. The page displayed each piece as it arrived.
 4. **In-memory history.** Streamlit reruns the script on interactions. Session state kept the messages visible across those reruns.
-5. **Saved chats.** Each conversation received its own ID and a local JSON file under `data/chats/`. Reopening a chat restored the answer, sources, model and timing without generating it again.
+5. **Saved chats.** Each conversation received its own ID and a local JSON file under `../data/chats`. Reopening a chat restored the answer, sources, model and timing without generating it again.
 
 That gave us **v0.1.0**, a working four-book assistant with a streaming interface and saved history. The next step was making the saved conversation useful to the model itself.
 
@@ -509,7 +509,7 @@ The papers fell into four broad groups.
 | Training and adaptation | Batch normalization, auto-encoding variational Bayes, adapters, LoRA, QLoRA |
 | Retrieval, reasoning and evaluation | Retrieval-augmented generation, chain-of-thought prompting, Chameleon, MT-Bench and Chatbot Arena |
 
-We recorded each paper's revision-specific arXiv ID, filename, page count, source archive checksum and reference boundaries in `config/papers.toml`. Two revisions of a paper can have different page numbers. We wanted the source text and citation link to refer to the same revision.
+We recorded each paper's revision-specific arXiv ID, filename, page count, source archive checksum and reference boundaries in `../config/papers.toml`. Two revisions of a paper can have different page numbers. We wanted the source text and citation link to refer to the same revision.
 
 ### 7.2 Read the LaTeX in document order
 
@@ -571,7 +571,7 @@ This was the first clear cost of combining the libraries. The collection offered
 
 ### 8.1 Separate the app from the experiment
 
-We ran a second evaluation with `scripts/evaluate_combined.py`. It built an alternative paper index in memory, leaving the app's saved index unchanged. This distinction explains why the final experiment has different counts and different misses from Chapter 7.
+We ran a second evaluation with `scripts`. It built an alternative paper index in memory, leaving the app's saved index unchanged. This distinction explains why the final experiment has different counts and different misses from Chapter 7.
 
 | Setting | App index | Offline experiment |
 |---|---:|---:|

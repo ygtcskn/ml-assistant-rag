@@ -38,7 +38,7 @@ semantic chunking. Comparing them is part of the point of this project.
 
 Packing works with whole paragraphs, so a paragraph over 300 words is the one problem case.
 Per page there were only 0 / 0 / 2 / 0, but joining pages made some paragraphs longer.
-`scripts/check_joined_paragraphs.py` loads each saved book (`load_joined_book`), splits it at
+`scripts` loads each saved book (`load_joined_book`), splits it at
 the empty lines, finds each paragraph's page with `bisect` on the page starts (the last page
 that starts at or before the paragraph), and counts words.
 
@@ -77,7 +77,7 @@ short (e.g. 50 words or less), and compare with and without in my evals.
 
 ## Paragraph packing (`chunk_book` in `chunker.py`)
 
-`src/ml_assistant_rag/chunker.py`:
+`../src/ml_assistant_rag/chunker.py`:
 - `pieces_of(text)` cuts the book text at the empty lines into `(start, end)` positions. A
   paragraph over 300 words is cut at sentence ends instead (`sentence_spans`, the regex
   `(?<=[.?!])\s+`).
@@ -88,7 +88,7 @@ short (e.g. 50 words or less), and compare with and without in my evals.
   `{text, start, end, words, first_page, last_page}`. The pages come from `page_at` (`bisect`
   on the page starts), and `last_page` is the page of the chunk's last character.
 
-`scripts/check_chunks.py` loads the saved books, chunks them and checks the result:
+`scripts` loads the saved books, chunks them and checks the result:
 
 | Book | Chunks | Median words | Smallest | Largest | Under 100 | Over a page break |
 |---|---|---|---|---|---|---|
@@ -119,7 +119,7 @@ short (e.g. 50 words or less), and compare with and without in my evals.
 ## Saving the chunks (`save_chunks` in `processed_books.py`)
 
 Each book's chunks go to `data/processed/<book>.chunks.jsonl` (git-ignored, like the rest of
-`data/`). JSON Lines: one chunk per line, each line a JSON object. Every chunk gets two more
+`../data`). JSON Lines: one chunk per line, each line a JSON object. Every chunk gets two more
 fields:
 - `id`: the book name plus a 4-digit number, e.g. `huyen_ai-engineering_1e-0042`. The
   embedding store and my evals will point to chunks by this id.
@@ -246,7 +246,7 @@ compare against in the evals.
 - The token example shows why code is expensive: a fence is 3 tokens (`` ` `` `` ` `` `` ` ``), and
   so is `>>>` (`>` `>` `>`).
 
-### Step 2: finding the headings (`scripts/find_headings.py`)
+### Step 2: finding the headings (`scripts`)
 
 Bookmarks only give the page a heading is on, so I look for each one in the joined text.
 - **Which bookmarks:** chapters at `chapter_level` from `books.toml`, and sections one level
@@ -288,7 +288,7 @@ Bookmarks only give the page a heading is on, so I look for each one in the join
 
 ### Step 3: chapter and section on every chunk (`headings.py`, `chunker.py`)
 
-- The heading code moved from the script into `src/ml_assistant_rag/headings.py`, because the
+- The heading code moved from the script into `../src/ml_assistant_rag/headings.py`, because the
   chunker, `processed_books` and the checks all need it. `chunk_headings` gives the chunker a
   list of `(position, kind, title)`. `find_headings.py` now just prints its results.
 - **A heading always starts a new chunk** (`chunk_book` closes the current chunk when a piece
@@ -325,7 +325,7 @@ Bookmarks only give the page a heading is on, so I look for each one in the join
 - Dixon's first chunk is now pages 3–3 (was 3–4), because chapter 1's first section starts a
   new chunk.
 
-### Step 4: listing titles (`scripts/check_listing_titles.py`)
+### Step 4: listing titles (`scripts`)
 
 First a look at the titles. A listing title is a paragraph that starts with `Listing` or
 `Example` and a number (`Listing 2.1`, `Example 1-1`), and it only counts when the next
@@ -382,7 +382,7 @@ and section, and keeps listing titles with their code.
 - [x] Decide the chunking method for version 1 (paragraph packing, ~300 words)
 - [x] Look at the paragraphs of the joined text: how many are over 300 words now? (0 / 0 / 3 / 0, all Géron prose)
 - [x] Chunk by paragraph packing, with the page of each chunk (2,988 chunks, nothing lost, none over 300)
-- [x] Save the chunks to `data/processed/` (`.chunks.jsonl` per book, with `id` and `book`; read back the same)
+- [x] Save the chunks to `../data/processed` (`.chunks.jsonl` per book, with `id` and `book`; read back the same)
 - [x] Give every chunk its chapter and section title (step 3)
 - [x] Version 2, step 1: pack by 512 bge tokens (split long prose at sentences, long code at lines with fences on both parts) (2,627 chunks, none over 512, nothing lost)
 - [x] Version 2, step 2: find where each bookmarked chapter and section heading sits in the joined text (69 chapters, 435 sections, all found; 8 Géron headings over two paragraphs)

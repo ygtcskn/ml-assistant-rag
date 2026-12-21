@@ -30,7 +30,7 @@ package index, and `torch.cuda.is_available()` must say `True` before anything e
 - `nvidia-smi`: driver 621.24, `CUDA UMD Version: 13.5` (the newest CUDA my driver can run),
   12,282 MiB, about 1.5 GB already used by Windows and open apps. No separate CUDA Toolkit
   needed, the PyTorch package brings its own CUDA parts.
-- `pyproject.toml` points `torch` to PyTorch's `cu134` package index (`[tool.uv.sources]` +
+- `../pyproject.toml` points `torch` to PyTorch's `cu134` package index (`[tool.uv.sources]` +
   `[[tool.uv.index]]` with `explicit = true`, so only `torch` comes from there), then `uv add torch`.
 - Check: `2.15.0+cu134 True NVIDIA GeForce RTX 4070 SUPER`. The CUDA build is installed and
   Python can use the GPU.
@@ -40,7 +40,7 @@ package index, and `torch.cuda.is_available()` must say `True` before anything e
 
 ## Real token counts of my chunks (`count_chunk_tokens.py`)
 
-`uv add sentence-transformers` (brings `transformers`). `scripts/count_chunk_tokens.py` loads
+`uv add sentence-transformers` (brings `transformers`). `scripts` loads
 only bge-small's tokenizer (`AutoTokenizer`), tokenizes every saved chunk and counts the tokens,
 including `[CLS]` and `[SEP]`, which bge adds to every text and which count toward the 512.
 
@@ -67,7 +67,7 @@ including `[CLS]` and `[SEP]`, which bge adds to every text and which count towa
 
 ## First try with bge-small (`try_embedding.py`)
 
-`scripts/try_embedding.py` loads bge-small with `SentenceTransformer(..., device="cuda")`, embeds
+`scripts` loads bge-small with `SentenceTransformer(..., device="cuda")`, embeds
 Huyen's 477 chunks (version 2) in batches of 32 and saves nothing. Then it embeds one question and
 prints the 3 chunks with the highest scores.
 
@@ -89,9 +89,9 @@ Result:
 
 ## Embedding and saving all chunks (`embedder.py`)
 
-- `config.py` has two new settings: `EMBEDDINGS_DIR` (`data/embeddings`) and `EMBEDDING_MODEL`
+- `config.py` has two new settings: `EMBEDDINGS_DIR` (`../data/embeddings`) and `EMBEDDING_MODEL`
   (`BAAI/bge-small-en-v1.5`). Switching models is a one-line change.
-- `src/ml_assistant_rag/embedder.py`: `embed_chunks` (normalized, batches of 32), `save_vectors`
+- `../src/ml_assistant_rag/embedder.py`: `embed_chunks` (normalized, batches of 32), `save_vectors`
   and `load_vectors`. Each model gets its own folder (`data/embeddings/bge-small-en-v1.5/`), and
   each book two files there:
   - `<book>.npy`: the vectors, row *n* = chunk *n* of `<book>.chunks.jsonl`.
@@ -100,7 +100,7 @@ Result:
     fingerprint doesn't match the current chunks, so after re-chunking I can't search with old
     vectors by mistake. Ids alone wouldn't catch that, because `…-0001` exists after re-chunking too.
 - No `device="cuda"`: `SentenceTransformer` takes the GPU when there is one, the CPU otherwise.
-- `data/embeddings` is git-ignored by the `data/**/*` rule.
+- `../data/embeddings` is git-ignored by the `data/**/*` rule.
 
 `uv run python -m ml_assistant_rag.embedder`:
 
@@ -117,7 +117,7 @@ Result:
 
 ## A map of the embedding space (`plot_embeddings.py`)
 
-384 numbers can't be drawn, so `scripts/plot_embeddings.py` squashes all 2,835 vectors to 2 with
+384 numbers can't be drawn, so `scripts` squashes all 2,835 vectors to 2 with
 **t-SNE** (scikit-learn, `metric="cosine"`, `init="pca"`, `perplexity=30`, `random_state=42`)
 and saves an interactive plotly map to `data/plots/<model>_tsne.html`: one dot per chunk,
 coloured by book, with chapter, section, pages and the chunk's start on hover. The map is in
@@ -131,7 +131,7 @@ coloured by book, with chapter, section, pages and the chunk's start on hover. T
 
 ## First search over all books (`search.py`)
 
-`src/ml_assistant_rag/search.py`:
+`../src/ml_assistant_rag/search.py`:
 - `load_index()` loads every book's chunks and vectors (with the fingerprint check) into one
   table: 2,835 rows, row *n* = `chunks[n]`.
 - `QUERY_INSTRUCTIONS`: what each model wants in front of a question (bge's "Represent this
@@ -168,7 +168,7 @@ First try with 6 questions:
   could help: hybrid search later.
 - A typo ("What retrieval-augmented generation?", no "is") made no difference.
 
-## The test questions (`eval/questions.jsonl`)
+## The test questions (`../eval/questions.jsonl`)
 
 72 questions, one JSON object per line: `id`, `source`, `type`, `question`, `answers` (a list of
 `{book, pages: [first, last]}`, printed page numbers). 16 hand-picked (`h01`–`h16`: the first
@@ -181,7 +181,7 @@ No book text in the file, so it's in git. I still have to check them all in the 
 
 ## Baseline: bge-small, top 5 (`evaluate.py`)
 
-`src/ml_assistant_rag/evaluate.py` runs every question through `search`, finds the rank of the
+`../src/ml_assistant_rag/evaluate.py` runs every question through `search`, finds the rank of the
 first right chunk (`is_right`: same book and the chunk's pages overlap the answer's pages) and
 prints Hit@5 and MRR overall, per source, per book and per type, then the misses with the top 3
 chunks that came back instead, and the best score for the unanswerable question.
@@ -259,7 +259,7 @@ medium and big ones come later, when I compare all three.
   **Changed (2026-12-16): book + printed page range instead of a quote.** A retrieved chunk is a
   hit if it's from the right book and its pages overlap the answer's pages. Easier to look up in
   the PDF, survives re-chunking too, and with no book text in the file it can be in git
-  (`eval/questions.jsonl`). A bit loose when a page has more than one topic.
+  (`../eval/questions.jsonl`). A bit loose when a page has more than one topic.
 
 **Metrics** (top 5 chunks per question):
 - **Hit@5:** was a right chunk in the top 5? (e.g. 41 of 50 = 82%)
@@ -389,7 +389,7 @@ and lost g09. Both models found all 18 additional cookbook examples.
 - [x] A simple search: question → top 5 chunks with book and pages (`search.py`, 6–9 ms per question)
 - [ ] Later: a book filter for questions that name a book or author
 - [ ] Later: hybrid search (BM25 + embeddings) for exact terms like "top-k" (moved to `search.md`)
-- [ ] Write ~50 test questions (book + pages for each answer): **72 drafted** in `eval/questions.jsonl` (16 hand-picked, 56 generated from random chunks), still to check by me in the PDFs
+- [ ] Write ~50 test questions (book + pages for each answer): **72 drafted** in `../eval/questions.jsonl` (16 hand-picked, 56 generated from random chunks), still to check by me in the PDFs
 - [x] Eval script: Hit@5 and MRR, per type and per book (`evaluate.py`; baseline bge-small: Hit@5 92%, MRR 0.79 on 71 questions)
 - [x] Fix the 3 label problems (g21 + Chollet 502–504, g38 + Chollet 368–370, g55 + Dixon 422–423 and 512–513)
 - [ ] Check the rest of the questions in the PDFs

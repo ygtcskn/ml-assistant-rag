@@ -19,9 +19,10 @@ data/**/*
 
 # Local work, not published
 tests/
-scripts/
 data/answers/
 data/chats/
 data/evaluations/
 data/judgments/
 data/plots/
+
+old/

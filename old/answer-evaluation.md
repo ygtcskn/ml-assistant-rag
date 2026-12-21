@@ -53,6 +53,6 @@ The next command is **paid** and sends the question, seven numbered passages, ru
 & $python -B scripts/evaluate_combined.py report --out $run
 ```
 
-The original run is in `data/evaluations/v030-top7/`. The Git-ignored folder contains `retrieval.jsonl` with private passages, `answers.jsonl`, `judge.jsonl` and `report.md` with individual answers and grader feedback. The report compiles fenced Python without executing it.
+The original run is in `../data/evaluations/v030-top7`. The Git-ignored folder contains `retrieval.jsonl` with private passages, `answers.jsonl`, `judge.jsonl` and `report.md` with individual answers and grader feedback. The report compiles fenced Python without executing it.
 
-The combined runner loads the original book and paper retrieval files, joins their answer rubrics by ID and includes the three new self-contained files in `eval/`. Each new row includes a question, one or more acceptable document and page ranges, required key points and optional details. The original evaluation commands and datasets remain available for historical comparisons.
+The combined runner loads the original book and paper retrieval files, joins their answer rubrics by ID and includes the three new self-contained files in `../eval`. Each new row includes a question, one or more acceptable document and page ranges, required key points and optional details. The original evaluation commands and datasets remain available for historical comparisons.
