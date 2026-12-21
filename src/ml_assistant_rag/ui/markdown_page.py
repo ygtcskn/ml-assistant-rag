@@ -1,10 +1,29 @@
 import re
 
+import plotly.io as pio
 import streamlit as st
 
 from ml_assistant_rag.config import PROJECT_ROOT
 
 PAGES_DIR = PROJECT_ROOT / "docs" / "pages"
+PLOTS_DIR = PROJECT_ROOT / "data" / "plots"   # interactive twins of page images (git-ignored)
+IMAGE_LINE = re.compile(r"^!\[(.*)\]\((.+)\)[ \t]*$", re.MULTILINE)   # a line that is only ![alt](path)
+
+
+@st.cache_data
+def load_plot(path, modified):
+    """Read a saved plotly figure. modified (the file's time) makes a new file load again."""
+    return pio.read_json(path)
+
+
+def show_image(alt, path):
+    """An image line: its interactive plot if this PC has one (data/plots/<same name>.json), else the picture."""
+    image = (PAGES_DIR / path).resolve()
+    plot = PLOTS_DIR / f"{image.stem}.json"
+    if plot.exists():
+        st.plotly_chart(load_plot(plot, plot.stat().st_mtime), theme=None, alt=alt)   # theme=None keeps the plot's own colours
+    else:
+        st.image(str(image))
 
 # The show/hide boxes are <details> in the Markdown, so GitHub shows them too.
 # This style is only for the app (GitHub ignores it).
@@ -64,4 +83,10 @@ def show_page(name):
     """Show docs/pages/<name>.md, the same text GitHub shows."""
     st.html(STYLE)
     text = (PAGES_DIR / f"{name}.md").read_text(encoding="utf-8")
-    st.markdown(text, unsafe_allow_html=True)   # HTML needed for the <details> boxes
+    # st.markdown can't load a picture from a relative path, so each image line is shown on its own
+    parts = IMAGE_LINE.split(text)   # text, alt, path, text, alt, path, ..., text
+    for i in range(0, len(parts), 3):
+        if parts[i].strip():
+            st.markdown(parts[i], unsafe_allow_html=True)   # HTML needed for the <details> boxes
+        if i + 2 < len(parts):
+            show_image(parts[i + 1], parts[i + 2])

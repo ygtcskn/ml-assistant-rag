@@ -8,6 +8,12 @@ An embedding is a list of numbers (a vector) that a model makes from a piece of 
 similar meaning get similar vectors. That way a question can find the right passage even if the book
 uses different words than I do.
 
+![Map of all 4,223 passages, embedded with Qwen3-Embedding-4B](../images/embedding_space.png)
+
+Each dot is one passage. I squashed its 2,560 numbers down to 2 with t-SNE, so dots that are close
+together have a similar meaning. Each colour is one book or paper (books are circles, papers are
+diamonds).
+
 ## How it works
 
 ### Choosing a model
