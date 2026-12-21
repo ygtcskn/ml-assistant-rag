@@ -63,7 +63,7 @@ def paragraphs_with_positions(text):
     return paragraphs
 
 
-def find_chapter(title, page_start, paragraphs):   # CHANGED: also finds where the printed title ends
+def find_chapter(title, page_start, paragraphs):
     """A chapter starts on a new page, so its position is its page's start. Its printed
     title can take a few paragraphs ("CHAPTER 1", then the name, maybe wrapped).
     Returns (position, where its printed title ends, how it matched)."""
@@ -95,7 +95,7 @@ def find_section(title, page_start, page_end, after, paragraphs):
     return None, "not found"
 
 
-def find_headings(book, text, starts):   # NEW: the loop from the step 2 script
+def find_headings(book, text, starts):
     """Look for every chapter and section bookmark in the book text.
     Returns a list of (kind, title, index, position, how). position is None if not found."""
     ranges = page_ranges(text, starts)
@@ -116,7 +116,7 @@ def find_headings(book, text, starts):   # NEW: the loop from the step 2 script
     return results
 
 
-def chunk_headings(book, text, starts):   # NEW
+def chunk_headings(book, text, starts):
     """The headings the chunker needs: (position, kind, title) of every heading found."""
     return [(position, kind, title)
             for kind, title, index, position, how in find_headings(book, text, starts)

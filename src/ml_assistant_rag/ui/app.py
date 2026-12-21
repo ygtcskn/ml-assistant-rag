@@ -18,9 +18,8 @@ MENU = {                                                                        
         st.Page("app_pages/llm_as_judge.py", title="LLM as judge", icon=":material/gavel:"),
     ],
 }
-page = st.navigation(MENU, position="hidden")    # CHANGED: we draw the menu ourselves, so it can show section titles
+page = st.navigation(MENU, position="hidden")    # we draw the menu ourselves, so it can show section titles
 
-# The open page shows its section titles under it; a click jumps to that section.
 st.html("""<style>
 .st-key-menu .st-key-sections a { display: block; text-decoration: none; color: inherit; opacity: 0.7;
                                   font-size: 0.85rem; line-height: 1.5; padding: 0.1rem 0; }

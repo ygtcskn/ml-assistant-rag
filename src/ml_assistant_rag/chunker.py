@@ -11,7 +11,7 @@ TOKENIZER = "BAAI/bge-small-en-v1.5"
 MAX_TOKENS = 512 # instead of MAX_WORDS, I used most tokens isn one chunk to keep 512 limit of smallest model
 
 SENTENCE_END = re.compile(r"(?<=[.?!])\s+")   # the spaces right after . ? or !
-LISTING_TITLE = re.compile(r"(Listing|Example)\s+\d+[.\-]\d+")   # NEW: "Listing 2.1", "Example 1-1"
+LISTING_TITLE = re.compile(r"(Listing|Example)\s+\d+[.\-]\d+")   # "Listing 2.1", "Example 1-1"
 
 tokenizer = AutoTokenizer.from_pretrained(TOKENIZER)
 
@@ -81,7 +81,7 @@ def pieces_of(text):
     return pieces
 
 
-def glue_listing_titles(text, pieces):   # NEW
+def glue_listing_titles(text, pieces):
     """Glue each listing title to the code block right after it, so they become one piece.
     Only when the code block is whole and the two together fit in MAX_TOKENS."""
     glued = []
@@ -115,7 +115,7 @@ def page_at(position, starts, start_position):
     return starts[bisect.bisect_right(start_position, position) - 1][2]
 
 
-def heading_at(position, headings):   # NEW
+def heading_at(position, headings):
     """The chapter and section that this position is in."""
     chapter = section = None
     for heading_position, kind, title in headings:
@@ -128,12 +128,12 @@ def heading_at(position, headings):   # NEW
     return chapter, section
 
 
-def make_chunk(text, pieces, starts, start_positions, headings):   # CHANGED: takes headings
+def make_chunk(text, pieces, starts, start_positions, headings):
     """One chunk: from the start of its first piece to the end of its last piece."""
     start = pieces[0][0]
     end = pieces[-1][1]
     chunk = chunk_text(text, pieces)
-    chapter, section = heading_at(start, headings)   # NEW
+    chapter, section = heading_at(start, headings)
     return {
         "text": chunk,
         "start": start,
@@ -142,12 +142,12 @@ def make_chunk(text, pieces, starts, start_positions, headings):   # CHANGED: ta
         "tokens": token_count(chunk),
         "first_page": page_at(start, starts, start_positions),
         "last_page": page_at(end - 1, starts, start_positions),
-        "chapter": chapter,   # NEW
-        "section": section,   # NEW
+        "chapter": chapter,
+        "section": section,
     }
 
 
-def chunk_book(text, starts, headings):   # CHANGED: takes headings
+def chunk_book(text, starts, headings):
     """Pack the book's paragraphs into chunks of at most MAX_TOKENS tokens.
     A chapter or section heading always starts a new chunk.
 
@@ -155,15 +155,15 @@ def chunk_book(text, starts, headings):   # CHANGED: takes headings
     Returns a list of {text, start, end, words, tokens, first_page, last_page, chapter, section}.
     """
     start_positions = [position for position, index, label in starts]
-    heading_starts = {position for position, kind, title in headings}   # NEW
+    heading_starts = {position for position, kind, title in headings}
     chunks = []
     current = []   # the pieces of the chunk we're filling
-    for piece in glue_listing_titles(text, pieces_of(text)):  # CHANGED: was pieces_of(text)
-        new_heading = piece[0] in heading_starts   # NEW: does this piece start with a heading?
-        if current and (new_heading or token_count(chunk_text(text, current + [piece])) > MAX_TOKENS):   # CHANGED
-            chunks.append(make_chunk(text, current, starts, start_positions, headings))   # CHANGED
+    for piece in glue_listing_titles(text, pieces_of(text)):
+        new_heading = piece[0] in heading_starts   # does this piece start with a heading?
+        if current and (new_heading or token_count(chunk_text(text, current + [piece])) > MAX_TOKENS):
+            chunks.append(make_chunk(text, current, starts, start_positions, headings))
             current = []
         current.append(piece)
     if current:   # the last chunk of the book
-        chunks.append(make_chunk(text, current, starts, start_positions, headings))   # CHANGED
+        chunks.append(make_chunk(text, current, starts, start_positions, headings))
     return chunks

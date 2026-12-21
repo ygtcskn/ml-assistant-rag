@@ -1,12 +1,12 @@
 import json
 import sys
-import time                                                                 # NEW
+import time
 from collections import defaultdict
 
-from sentence_transformers import CrossEncoder                              # CHANGED: SentenceTransformer no longer needed here
+from sentence_transformers import CrossEncoder
 
-from ml_assistant_rag.config import EMBEDDING_MODEL, PROJECT_ROOT, RERANK_MODEL, SEARCH_METHOD   # CHANGED: added SEARCH_METHOD
-from ml_assistant_rag.search import TOP_K, build_bm25, load_index, load_model, search   # CHANGED: added load_model
+from ml_assistant_rag.config import EMBEDDING_MODEL, PROJECT_ROOT, RERANK_MODEL, SEARCH_METHOD
+from ml_assistant_rag.search import TOP_K, build_bm25, load_index, load_model, search
 
 QUESTIONS_PATH = PROJECT_ROOT / "eval" / "questions.jsonl"
 SHOW_TOP = 3 # how many returned chunks to print for miss
@@ -49,21 +49,21 @@ def short(book):
 
 
 if __name__ == "__main__":
-    method = sys.argv[1] if len(sys.argv) > 1 else SEARCH_METHOD   # CHANGED: was "dense"
-    model_name = sys.argv[2] if len(sys.argv) > 2 else EMBEDDING_MODEL   # NEW: second word = the model
+    method = sys.argv[1] if len(sys.argv) > 1 else SEARCH_METHOD
+    model_name = sys.argv[2] if len(sys.argv) > 2 else EMBEDDING_MODEL   # second word = the model
     questions = load_questions()
-    model = load_model(model_name)                                       # CHANGED
-    chunks, vectors = load_index(model_name)                             # CHANGED
+    model = load_model(model_name)
+    chunks, vectors = load_index(model_name)
     bm25 = build_bm25(chunks)
 
-    reranker = CrossEncoder(RERANK_MODEL) if "rerank" in method else None   # NEW: only load it when needed
+    reranker = CrossEncoder(RERANK_MODEL) if "rerank" in method else None   # only load it when needed
 
     scored = [q for q in questions if q["answers"]] # questions with known answer
     unanswerable = [q for q in questions if not q["answers"]]
-    start = time.perf_counter()  # NEW
+    start = time.perf_counter()
     results = {q["id"]: search(method, q["question"], model, bm25, reranker, chunks, vectors) for q in
-               questions}  # CHANGED: added reranker
-    ms_per_question = (time.perf_counter() - start) * 1000 / len(questions)  # NEW
+               questions}
+    ms_per_question = (time.perf_counter() - start) * 1000 / len(questions)
     ranks = {q["id"]: first_right_rank(results[q["id"]], q["answers"]) for q in scored}
 
     groups = defaultdict(list) # group name: ranks of its questions
@@ -74,8 +74,8 @@ if __name__ == "__main__":
         groups[f"book: {'+'.join(sorted({short(a['book']) for a in q['answers']}))}"].append(rank)
         groups[f"type: {q['type']}"].append(rank)
 
-    print(f"{method} ({model_name}), top {TOP_K}, {len(scored)} questions with an answer")  # CHANGED: model_name
-    print(f"{ms_per_question:.0f} ms per question")                                               # NEW
+    print(f"{method} ({model_name}), top {TOP_K}, {len(scored)} questions with an answer")
+    print(f"{ms_per_question:.0f} ms per question")
     print(f"{'':28}{'questions':>10}{'Hit@' + str(TOP_K):>8}{'MRR':>7}")
     for name in sorted(groups, key=lambda name: (name != "all", name)):  # "all" first, then A-Z
         group_ranks = groups[name]

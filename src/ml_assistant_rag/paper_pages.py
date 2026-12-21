@@ -1,4 +1,4 @@
-"""Anchor TeX passages to the physical pages of the same PDF revision."""
+"""Find which PDF page each TeX passage is on."""
 from collections import Counter
 import re
 import unicodedata
@@ -17,7 +17,7 @@ def compact(text):
 
 
 def body_pages(paper):
-    """Exclude the bibliography, including when the appendix starts on its last page."""
+    """The paper's pages without the references. If the appendix starts on the same page, it stays."""
     with pymupdf.open(PAPERS_DIR / paper["file"]) as doc:
         if len(doc) != paper["pages"] or f"arXiv:{paper['arxiv_id']}" not in doc[0].get_text():
             raise ValueError(f"{paper['file']}: PDF revision or page count differs from the catalog")
@@ -45,15 +45,14 @@ def body_pages(paper):
 
 
 def phrases(text):
-    """Distinct four-word sequences. Ignore markup, punctuation and tiny numeric runs."""
-    # Keep decimals together so a sequence of table scores can anchor a results row.
+    """Every 4 words in a row, skipping short ones. Numbers like 0.85 count as one word."""
     words = re.findall(r"\d+\.\d+|[a-z0-9]+", normalize(text))
     return {p for p in zip(words, words[1:], words[2:], words[3:])
             if sum(map(len, p)) >= 12}
 
 
 def page_index(pages):
-    """Phrases repeated on multiple pages cannot identify a page."""
+    """Phrase -> page number. A phrase on more than one page gets None, it can't tell the page."""
     index = {}
     for number, text in pages:
         for phrase in phrases(text):
@@ -65,14 +64,13 @@ def page_index(pages):
 
 
 def locate(text, index):
-    """Return a short contiguous page range, or None if there is no textual evidence."""
+    """The pages this text is on, as (first, last), or None if no page matches well enough."""
     counts = Counter(index[p] for p in phrases(text) if index.get(p))
     if not counts:
         return None
     best = max(counts, key=lambda n: (counts[n], -n))
     if counts[best] < 2:
         return None
-    # Ignore incidental mentions on distant pages and weak matches to adjacent pages.
     left = best - 1 if counts[best - 1] >= 3 else best
     right = best + 1 if counts[best + 1] >= 3 else best
     return str(left), str(right)

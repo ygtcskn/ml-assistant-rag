@@ -1,4 +1,4 @@
-"""Index the paper catalog without processing any books."""
+"""Build the paper index from papers.toml. The books aren't touched."""
 import argparse
 
 from ml_assistant_rag.chunker import MAX_TOKENS, chunk_book, token_count, tokenizer
@@ -12,7 +12,7 @@ from ml_assistant_rag.tex_reader import read_sections
 
 
 def split_long(text):
-    """Last resort for a single equation, table or sentence over the chunk budget."""
+    """Cut text that is still over MAX_TOKENS (one long equation, table or sentence) at a space."""
     while token_count(text) > MAX_TOKENS:
         offsets = tokenizer(text, add_special_tokens=False, return_offsets_mapping=True,
                             verbose=False)["offset_mapping"]
@@ -27,7 +27,7 @@ def split_long(text):
 
 
 def paper_chunks(paper):
-    """Use TeX reading order, then ground each chunk against its own PDF revision."""
+    """Chunk a paper in its TeX order, then find each chunk's page in the PDF."""
     archive = source_path(paper)
     verify_archive(archive.read_bytes(), paper)
     sections = read_sections(archive)
@@ -43,7 +43,6 @@ def paper_chunks(paper):
         parts.append(part)
         position += len(part) + 2
     text = "\n\n".join(parts)
-    # TeX has no page breaks. Replace the temporary labels with PDF matches below.
     candidates = chunk_book(text, [(0, 0, "")], headings)
     pages = page_index(body_pages(paper))
     anchored = []
@@ -59,8 +58,6 @@ def paper_chunks(paper):
             anchored.append((chunk, locate(piece, pages)))
     chunks = []
     for i, (chunk, match) in enumerate(anchored):
-        # A display equation can have no text in common with the PDF. Only infer its
-        # page when both adjacent passages in that section agree on the same page.
         if not match and 0 < i < len(anchored) - 1 and "$$" in chunk["text"]:
             before, left = anchored[i - 1]
             after, right = anchored[i + 1]

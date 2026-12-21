@@ -25,8 +25,6 @@ def show_image(alt, path):
     else:
         st.image(str(image))
 
-# The show/hide boxes are <details> in the Markdown, so GitHub shows them too.
-# This style is only for the app (GitHub ignores it).
 STYLE = """
 <style>
 [data-testid="stMarkdownContainer"] details {

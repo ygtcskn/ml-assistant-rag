@@ -1,4 +1,4 @@
-"""Download only the source versions in the paper catalog. Never execute LaTeX."""
+"""Download the arXiv source (the TeX files) of every paper in papers.toml. LaTeX is never run."""
 import hashlib
 import time
 import urllib.request

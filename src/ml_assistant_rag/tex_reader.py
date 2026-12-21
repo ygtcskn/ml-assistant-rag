@@ -1,4 +1,4 @@
-"""Read an arXiv source package as text, without running TeX or extracting files."""
+"""Read an arXiv source package as text. Nothing is unpacked to disk and TeX is never run."""
 
 import gzip
 import io
@@ -15,7 +15,7 @@ INCLUDE = re.compile(r'\\(?:input|include)\b\s*(?:\{([^{}]+)\}|([^\s{}%]+))')
 
 
 def _name(path):
-    """Keep every lookup in the virtual directory of regular archive members."""
+    """Clean up a file path inside the archive, and stop if it points outside it."""
     path = posixpath.normpath(path)
     if path.startswith(("/", "../")) or path == ".." or "\\" in path or ":" in path:
         raise ValueError(f"Unsafe TeX path: {path!r}")
@@ -30,7 +30,6 @@ def _read_sources(archive):
     try:
         package = tarfile.open(fileobj=io.BytesIO(data), mode="r:")
     except tarfile.ReadError:
-        # A single-file submission can be a gzipped .tex file.
         if len(data) > MAX_TEXT or b"\\begin{document}" not in data:
             raise ValueError("Expected a TeX file or a tar archive") from None
         return {"main.tex": data.decode("utf-8-sig", errors="replace")}
@@ -51,7 +50,7 @@ def _read_sources(archive):
 
 
 def _document(sources):
-    """Follow referenced files in order, ignoring unused templates and old versions."""
+    """The main .tex file with the files it includes filled in, in order. Comments and unused files are left out."""
     files = {}
     for name, text in sources.items():
         text = re.sub(r"(?m)(?<!\\)((?:\\\\)*)%[^\n]*", r"\1", text)
@@ -76,7 +75,6 @@ def _document(sources):
 
         def include(match):
             target = (match[1] or match[2]).strip().strip('"')
-            # TikZ/PGF graphics do not contribute body text.
             if target.lower().endswith((".pgf", ".tikz", ".pdf", ".eps", ".bbl")):
                 return ""
             for base in (root, posixpath.dirname(name)):
@@ -92,5 +90,5 @@ def _document(sources):
 
 
 def read_sections(archive: Path) -> list[tuple[str, str]]:
-    """Ordered (heading, text) pairs with paragraphs separated by blank lines."""
+    """(heading, text) for every section, in order, paragraphs split by an empty line."""
     return clean_sections(_document(_read_sources(archive)))

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from ml_assistant_rag.config import PROCESSED_DIR, load_books
-from ml_assistant_rag.headings import chunk_headings   # NEW
+from ml_assistant_rag.headings import chunk_headings
 from ml_assistant_rag.text_cleaner import clean_book, join_pages
 
 def book_name(book):
@@ -26,7 +26,7 @@ def load_joined_book(book):
         text = f.read()
     with open(PROCESSED_DIR / f"{name}.pages.json", encoding="utf-8") as f:
         pages = json.load(f)
-    starts = [(p["position"], p["index"], p["label"]) for p in pages]  # NEW: back to tuples
+    starts = [(p["position"], p["index"], p["label"]) for p in pages]  # back to tuples
     return text, starts
 
 
@@ -54,8 +54,8 @@ if __name__ == "__main__":
         save_joined_book(book, text, starts)
         loaded_text, loaded_starts = load_joined_book(book)
 
-        headings = chunk_headings(book, text, starts)  # NEW
-        chunks = chunk_book(text, starts, headings)  # CHANGED
+        headings = chunk_headings(book, text, starts)
+        chunks = chunk_book(text, starts, headings)
         save_chunks(book, chunks)
         loaded_chunks = load_chunks(book)
         same_chunks = len(loaded_chunks) == len(chunks) and all(
@@ -69,4 +69,4 @@ if __name__ == "__main__":
         print(f"    saved {len(chunks)} chunks, read back exactly the same: {same_chunks}")
         print(f"    first chunk: {loaded_chunks[0]['id']}, pages "                         
               f"{loaded_chunks[0]['first_page']}-{loaded_chunks[0]['last_page']}")
-        print(f"    {len(headings)} chapter and section headings found")   # NEW
+        print(f"    {len(headings)} chapter and section headings found")

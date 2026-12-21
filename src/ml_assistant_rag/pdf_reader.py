@@ -99,17 +99,17 @@ def join_lines(lines, publisher, code_font, marks=()):
             continue
         code = is_code_line(spans, code_font)
         if publisher == "packt" and code:
-            # Listings are 9 pt. Inline names and URLs use the same font at ~10 pt.
+            # listings are 9 pt, inline names and URLs ~10 pt
             code = all(abs(span["size"] - 9) < 0.2 for span in spans if span["text"].strip())
             if code and paragraphs and paragraphs[-1][0]:
                 gap = y - previous_y
-                # A line wrapped by the typesetter can break an identifier or import.
+                # the line got wrapped in the middle of a name or an import
                 if 9 < gap < 10 and before.rstrip().endswith(("_", ".", "-", " import")):
                     separator = " " if before.rstrip().endswith(" import") else ""
                     paragraphs[-1][1][-1] += separator + text.lstrip()
                     previous_y, before = y, raw
                     continue
-                # Keep the listing together across up to two printed blank lines.
+                # a listing can have up to two blank lines inside
                 if 0 < gap < 38:
                     paragraphs[-1][1].append(text)
                     previous_y, before = y, raw

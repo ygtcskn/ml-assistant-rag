@@ -1,6 +1,6 @@
 import hashlib
 import json
-import sys          # NEW
+import sys
 import time
 
 import numpy as np
@@ -54,19 +54,19 @@ def load_vectors(book, chunks, model_name=EMBEDDING_MODEL):
 
 
 if __name__ == "__main__":
-    model_name = sys.argv[1] if len(sys.argv) > 1 else EMBEDDING_MODEL   # NEW: e.g. Qwen/Qwen3-Embedding-0.6B
-    model = SentenceTransformer(model_name)                               # CHANGED
-    folder = model_folder(model_name)                                     # NEW
-    print(f"model: {model_name}, on {model.device}, {model.dtype}, saving to {folder}")   # CHANGED
+    model_name = sys.argv[1] if len(sys.argv) > 1 else EMBEDDING_MODEL   # e.g. Qwen/Qwen3-Embedding-0.6B
+    model = SentenceTransformer(model_name)
+    folder = model_folder(model_name)
+    print(f"model: {model_name}, on {model.device}, {model.dtype}, saving to {folder}")
     total = 0
     for book in load_books():
         chunks = load_chunks(book)
         start = time.perf_counter()
         vectors = embed_chunks(model, chunks)
         seconds = time.perf_counter() - start
-        save_vectors(book, chunks, vectors, model_name)                   # CHANGED: added model_name
-        loaded = load_vectors(book, chunks, model_name)                   # CHANGED: added model_name
-        size = (folder / f"{book_name(book)}.npy").stat().st_size         # CHANGED: folder
+        save_vectors(book, chunks, vectors, model_name)
+        loaded = load_vectors(book, chunks, model_name)
+        size = (folder / f"{book_name(book)}.npy").stat().st_size
         total += len(chunks)
         print(book["file"])
         print(f"    {len(chunks)} chunks embedded in {seconds:.1f} s, vectors {vectors.shape}, "

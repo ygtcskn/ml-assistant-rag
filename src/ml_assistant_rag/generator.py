@@ -13,23 +13,23 @@ from ml_assistant_rag.search import TOP_K, Scope, build_bm25, combine_indexes, l
 
 NUM_CTX = 8192 # how much text the LLM reads at once (5 chunks = 2500 tokens plus prompt
 
-CLAUDE = anthropic.Anthropic()   # NEW: reads ANTHROPIC_API_KEY, like judge_answers.py
-CLAUDE_EFFORT = "low"            # NEW: how much Claude thinks before it answers (closest to think=False)
-THINKING_ROOM = 4000             # NEW: thinking counts toward max_tokens, so give it room on top
+CLAUDE = anthropic.Anthropic()   # reads ANTHROPIC_API_KEY, like judge_answers.py
+CLAUDE_EFFORT = "low"            # how much Claude thinks before it answers (closest to think=False)
+THINKING_ROOM = 4000             # thinking counts toward max_tokens, so give it room on top
 
-MAX_TOKENS = 500                 # NEW: a normal answer (a few cited sentences)
-MAX_TOKENS_CODE = 1500           # NEW: an answer with code blocks needs much more room
+MAX_TOKENS = 500                 # a normal answer (a few cited sentences)
+MAX_TOKENS_CODE = 1500           # an answer with code blocks needs much more room
 CODE_WORDS = re.compile(r"\b(code|implement\w*|snippet|python|keras|pytorch|tensorflow|"
-                        r"function|class|script|program\w*|syntax)\b", re.IGNORECASE)   # NEW
+                        r"function|class|script|program\w*|syntax)\b", re.IGNORECASE)
 
 
 class PaperIndexUnavailable(RuntimeError):
-    """Paper artifacts are missing or stale. Book-only requests remain usable."""
+    """The paper chunks or vectors are missing or out of date. Questions on books still work."""
 
 
 @cache
 def index_for_scope(scope: Scope):
-    """Only load the paper index when requested. Reuse the embedder in every scope."""
+    """The chunks, vectors and BM25 for one scope. Papers are only loaded when asked for."""
     try:
         if scope == "all":
             books = index_for_scope("books")
@@ -75,7 +75,7 @@ PAPER_PROMPT_TEMPLATE = (
     "including example prompts.\n"
 ) + ANSWER_INSTRUCTIONS
 
-SYSTEM_PROMPT = {                                                                   # NEW: like the course's ChatBot.system_prompt
+SYSTEM_PROMPT = {
     "role": "system",
     "content": ("You are my personal machine learning study assistant. "
                 "You keep the record of everything I have read so far: the machine learning books and papers "
@@ -95,21 +95,21 @@ def generate_params_dict(prompt, temperature=None, role="user", top_p=None, max_
     return kwargs
 
 
-def split_system(messages):                                                         # NEW
+def split_system(messages):
     """Claude takes the system message as its own argument, not inside the list."""
     system = "\n\n".join(message["content"] for message in messages if message["role"] == "system")
     rest = [message for message in messages if message["role"] != "system"]
     return system or anthropic.NOT_GIVEN, rest
 
 
-def generate_with_claude(messages, max_tokens=500, model=LLM_MODEL):          # NEW
+def generate_with_claude(messages, max_tokens=500, model=LLM_MODEL):
     """Send the messages to a Claude model. Returns {'role': ..., 'content': ...} like the local LLM."""
-    system, messages = split_system(messages)                                       # NEW
+    system, messages = split_system(messages)
     response = CLAUDE.messages.create(
         model=model,
         max_tokens=max_tokens + THINKING_ROOM,
         output_config={"effort": CLAUDE_EFFORT},
-        system=system,                                                              # NEW
+        system=system,
         messages=messages,
     )
     if response.stop_reason == "refusal":
@@ -122,8 +122,8 @@ def generate_with_claude(messages, max_tokens=500, model=LLM_MODEL):          # 
 
 def generate_with_multiple_input(messages, top_p=None, temperature=None, max_tokens=500, model=LLM_MODEL):
     """Send a list of messages to the local LLM.
-    Returns {'role': ..., 'content': ...} like the course."""
-    if model.startswith("claude"):   # NEW: Claude goes to the API; temperature/top_p aren't sent, the 5.5 models reject them
+    Returns {'role': ..., 'content': ...}."""
+    if model.startswith("claude"):   # Claude goes to the API; temperature/top_p aren't sent, the 5.5 models reject them
         return generate_with_claude(messages, max_tokens=max_tokens, model=model)
     options = {"num_predict": max_tokens, "num_ctx": NUM_CTX}
     if top_p is not None:
@@ -139,18 +139,18 @@ def generate_with_single_input(prompt, role = "user", top_p=None, temperature=No
     return generate_with_multiple_input([{"role": role, "content": prompt}], top_p=top_p, temperature=temperature, max_tokens=max_tokens, model=model)
 
 
-def stream_with_multiple_input(messages, top_p=None, temperature=None, max_tokens=500, model=LLM_MODEL):   # CHANGED: + top_p
+def stream_with_multiple_input(messages, top_p=None, temperature=None, max_tokens=500, model=LLM_MODEL):
     """Like generate_with_multiple_input, but hands out the answer in small pieces while the LLM writes it."""
     if model.startswith("claude"):
-        system, messages = split_system(messages)                                   # NEW
+        system, messages = split_system(messages)
         with CLAUDE.messages.stream(model=model, max_tokens=max_tokens + THINKING_ROOM,
                                     output_config={"effort": CLAUDE_EFFORT},
-                                    system=system, messages=messages) as stream:    # CHANGED: + system
+                                    system=system, messages=messages) as stream:
             yield from stream.text_stream # only the answer text, not the thinking
         return
     options = {"num_predict": max_tokens, "num_ctx": NUM_CTX}
-    if top_p is not None:                                                         # NEW
-        options["top_p"] = top_p                                                  # NEW
+    if top_p is not None:
+        options["top_p"] = top_p
     if temperature is not None:
         options["temperature"] = temperature
     for chunk in ollama.chat(model=model, messages=messages, think=False,options=options , stream=True):
@@ -158,14 +158,14 @@ def stream_with_multiple_input(messages, top_p=None, temperature=None, max_token
 
 
 def get_relevant_data(query, top_k=TOP_K, scope: Scope = "books"):
-    """Return the top passages within the selected corpus."""
+    """The top_k chunks for the query, from books, papers or both."""
     chunks, vectors, bm25 = index_for_scope(scope)
     results = search(SEARCH_METHOD, query, EMBEDDER, bm25, RERANKER, chunks, vectors, top_k)
     return [chunk for score, chunk in results]
 
 
 def format_relevant_data(relevant_data):
-    """Number passages in the same order used for the API citations."""
+    """Number the chunks [1], [2], ... for the prompt, in the same order as the API's sources."""
     formatted_documents = []
     for number, chunk in enumerate(relevant_data, start=1):
         kind = "Paper" if chunk.get("source_type") == "paper" else "Book"
@@ -178,7 +178,7 @@ def format_relevant_data(relevant_data):
 
 
 def prompt_with_sources(query, top_k, prompt, scope):
-    """Keep the original prompt for books. Papers may quote instructions and sample prompts."""
+    """The prompt with the passages in it. Papers get their own prompt, since they can quote prompts too."""
     relevant_data = get_relevant_data(query, top_k=top_k, scope=scope)
     if prompt is None:
         prompt = PROMPT_TEMPLATE if scope == "books" else PAPER_PROMPT_TEMPLATE
@@ -208,7 +208,7 @@ def llm_call_with_sources(query, top_k=TOP_K, prompt=None, model=LLM_MODEL, scop
     return answer, relevant_data
 
 
-def wants_code(query):                                                              # NEW
+def wants_code(query):
     """Does the question ask for code? Then the answer gets MAX_TOKENS_CODE instead of MAX_TOKENS."""
     return CODE_WORDS.search(query) is not None
 
@@ -216,12 +216,12 @@ def wants_code(query):                                                          
 def answer_query(query, top_k=TOP_K, model=LLM_MODEL, scope: Scope = "books", prompt=None):
     """Search, build the prompt with the passages, and return (LLM settings, chunks) for the chat."""
     prompt, relevant_data = prompt_with_sources(query, top_k, prompt, scope)
-    max_tokens = MAX_TOKENS_CODE if wants_code(query) else MAX_TOKENS              # NEW
-    kwargs = generate_params_dict(prompt, temperature=0, max_tokens=max_tokens, model=model)   # CHANGED
+    max_tokens = MAX_TOKENS_CODE if wants_code(query) else MAX_TOKENS
+    kwargs = generate_params_dict(prompt, temperature=0, max_tokens=max_tokens, model=model)
     return kwargs, relevant_data
 
 
-def call_llm_with_context(prompt, context, role="user", **kwargs):                 # NEW: course M4, as it is
+def call_llm_with_context(prompt, context, role="user", **kwargs):
     """Add the prompt to the conversation, ask the LLM, add its answer too, and return the answer."""
     context.append({"role": role, "content": prompt})
     response = generate_with_multiple_input(context, **kwargs)
@@ -229,7 +229,7 @@ def call_llm_with_context(prompt, context, role="user", **kwargs):              
     return response
 
 
-def stream_llm_with_context(prompt, context, role="user", **kwargs):               # NEW: same, but streams
+def stream_llm_with_context(prompt, context, role="user", **kwargs):               # same, but streams
     """call_llm_with_context, but hands out the answer in pieces; the whole answer goes into context at the end."""
     context.append({"role": role, "content": prompt})
     pieces = []
@@ -239,8 +239,8 @@ def stream_llm_with_context(prompt, context, role="user", **kwargs):            
     context.append({"role": "assistant", "content": "".join(pieces)})
 
 
-REWRITE_MESSAGES = 4      # NEW: only the last 2 questions + 2 answers matter for "it", "one", "that"
-REWRITE_CHARS = 800       # NEW: cut long answers short; the rewriter only needs the topic
+REWRITE_MESSAGES = 4      # only the last 2 questions + 2 answers matter for "it", "one", "that"
+REWRITE_CHARS = 800       # cut long answers short; the rewriter only needs the topic
 
 REWRITE_PROMPT = """Rewrite the follow-up question so it can be understood without the conversation.
 Replace words like "it", "one", "this" or "that" with what they refer to.
@@ -255,7 +255,7 @@ Follow-up question: {query}
 Standalone question:"""
 
 
-def rewrite_query(query, context, model=LLM_MODEL):                                 # NEW: step C
+def rewrite_query(query, context, model=LLM_MODEL):
     """Turn a follow-up like 'show me one in code' into a question the search can use on its own."""
     if not context:
         return query

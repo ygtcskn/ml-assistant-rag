@@ -116,7 +116,7 @@ def remove_headers_footers(text, label, publisher):
     elif publisher == "manning":
         header, footer = manning_header_size(filled_lines, label), 0
     elif publisher == "packt":
-        # Reading order in this PDF is running title, then printed page number.
+        # running title first, then the page number
         header = 2 if len(filled_lines) >= 2 and filled_lines[1].strip() == label else 0
         footer = 0
     elif publisher == "springer":

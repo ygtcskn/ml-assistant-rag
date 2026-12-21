@@ -1,11 +1,11 @@
-"""Convert the body of a research paper to paragraphs, keeping math as TeX."""
+"""Turn a paper's TeX into plain paragraphs. Math stays as TeX."""
 
 import re
 import unicodedata
 
 
 def _argument(text, pos, opening="{", closing="}"):
-    """Read one balanced argument. Escaped braces are part of the text."""
+    """Read one {...} argument, braces inside it included. \\{ and \\} count as text."""
     i = pos
     while i < len(text) and text[i].isspace():
         i += 1
@@ -36,7 +36,7 @@ COMMAND = re.compile(r"\\([A-Za-z]+)")
 
 
 def _expand_aliases(text):
-    """Resolve short names and simple braced macro arguments in bounded passes."""
+    """Replace the paper's own macros with what they stand for. At most 3 rounds, so it can't loop forever."""
     aliases = {}
     pieces = []
     pos = 0
@@ -53,7 +53,6 @@ def _expand_aliases(text):
         pieces.append(text[pos:m.start()])
         pos = end
     text = "".join(pieces) + text[pos:]
-    # Bound expansion even for cyclic or adversarial macro definitions.
     for _ in range(3):
         parts = []
         size = pos = 0
@@ -84,8 +83,6 @@ def _expand_aliases(text):
     return text
 
 
-# Commands whose initial arguments describe presentation, internal IDs or references.
-# With wrappers like \href{url}{title} the text argument remains in the stream.
 DROP_ONE = set("""
     cite citet citep citealp citeauthor citeyear citealt citeyearpar newcite nocite
     label ref eqref autoref cref Cref pageref figref Figref secref Secref tabref
@@ -112,7 +109,6 @@ MARKER = "\x1e"
 
 
 def _structure(text):
-    # Heading delimiters cannot appear in the source text.
     text = text.replace(MARKER, " ")
     text = re.sub(r"\\begin\{(thebibliography|tikzpicture|filecontents\*?)\}.*?\\end\{\1\}", "", text, flags=re.S)
     text = re.sub(r"\\(?:[hv]skip|kern|tabcolsep|itemsep|aboverulesep|belowrulesep)\s*=?\s*"
@@ -179,7 +175,7 @@ WORDS = {"eg": "e.g.", "ie": "i.e.", "etal": "et al.", "etc": "etc.", "LaTeX": "
 
 
 def _plain(text):
-    """Remove layout commands from prose only. Keep equations and their braces intact."""
+    """Take layout commands out of the text, but leave the math as it is."""
     math = []
 
     def protect(m):
@@ -207,7 +203,7 @@ def _plain(text):
 
 
 def clean_sections(text):
-    """Return logical sections starting at the abstract, excluding references."""
+    """The paper's sections from the abstract on, without the references."""
     text = _expand_aliases(text)
     body = text.partition(r"\begin{document}")[2]
     if r"\begin{abstract}" in body:

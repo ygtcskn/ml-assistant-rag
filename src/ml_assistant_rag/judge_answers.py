@@ -4,14 +4,12 @@ import sys
 import anthropic
 from pydantic import BaseModel
 
-from ml_assistant_rag.config import JUDGE_MODEL, PROCESSED_DIR, PROJECT_ROOT   # CHANGED: added PROCESSED_DIR
+from ml_assistant_rag.config import JUDGE_MODEL, PROCESSED_DIR, PROJECT_ROOT
 
-ANSWER_EVAL_PATH = PROJECT_ROOT / "eval" / "answer_eval.jsonl"   # NEW: key points and details come from here
+ANSWER_EVAL_PATH = PROJECT_ROOT / "eval" / "answer_eval.jsonl"   # key points and details come from here
 ANSWERS_DIR = PROJECT_ROOT / "data" / "answers"
 JUDGMENTS_DIR = PROJECT_ROOT / "data" / "judgments"   # git-ignored, like the answers
 
-# CHANGED: the judge now sees the passages, and "wrong" is measured against them
-# CHANGED: details are checked the same way as key points, in their own list
 JUDGE_PROMPT = """You are grading an answer from a study assistant for machine learning books.
 The assistant was given the numbered passages below and told to answer only from them.
 
@@ -45,7 +43,7 @@ Leave the list empty if there are none. Ignore citation numbers like [1]; they a
 """
 
 
-class PointCheck(BaseModel):          # CHANGED: was KeyPointCheck; now used for key points and details
+class PointCheck(BaseModel):          # used for key points and details
     point: str
     reason: str      # where the answer says it, or what is missing
     covered: bool
@@ -53,14 +51,14 @@ class PointCheck(BaseModel):          # CHANGED: was KeyPointCheck; now used for
 
 class Judgment(BaseModel):
     key_points: list[PointCheck]
-    details: list[PointCheck]         # NEW
+    details: list[PointCheck]
     wrong_statements: list[str]
 
 
 client = anthropic.Anthropic()   # reads ANTHROPIC_API_KEY from the environment
 
 
-def load_all_chunks():                                                       # NEW
+def load_all_chunks():
     """Every chunk of every book by its id, read straight from data/processed (no embedding model needed)."""
     chunks = {}
     for path in PROCESSED_DIR.glob("*.chunks.jsonl"):
@@ -71,20 +69,20 @@ def load_all_chunks():                                                       # N
     return chunks
 
 
-def numbered(points):                                                        # NEW
+def numbered(points):
     """'1. ...' lines for the prompt, or '(none)'."""
     return "\n".join(f"{i}. {point}" for i, point in enumerate(points, 1)) or "(none)"
 
 
-def judge_answer(row, eval_row, chunks):                                     # CHANGED: added eval_row
+def judge_answer(row, eval_row, chunks):
     """Ask Claude which key points and details the answer covers. Returns a dict, or None if Claude declined."""
-    passages = "\n\n".join(f"[{number}] {chunks[chunk_id]['text']}"            # NEW: the 5 chunks the LLM saw
+    passages = "\n\n".join(f"[{number}] {chunks[chunk_id]['text']}"            # the 5 chunks the LLM saw
                            for number, chunk_id in enumerate(row["sources"], 1))
     prompt = JUDGE_PROMPT.format(
-        passages=passages,                                                   # NEW
+        passages=passages,
         question=row["question"],
-        key_points=numbered(eval_row["key_points"]),                         # CHANGED: from the eval file
-        details=numbered(eval_row["details"]),                               # NEW
+        key_points=numbered(eval_row["key_points"]),                         # from the eval file
+        details=numbered(eval_row["details"]),
         answer=row["answer"],
     )
     response = client.messages.parse(
@@ -104,48 +102,48 @@ if __name__ == "__main__":
     name = model.replace(":", "_").replace("/", "_") + ".jsonl"     # same name evaluate_answers.py uses
     with open(ANSWERS_DIR / name, encoding="utf-8") as f:
         rows = [json.loads(line) for line in f]
-    with open(ANSWER_EVAL_PATH, encoding="utf-8") as f:             # NEW: the answer files hold an old copy
-        eval_rows = {r["id"]: r for r in map(json.loads, f)}        #      of the key points, so read them fresh
-    chunks = load_all_chunks()                                      # NEW
+    with open(ANSWER_EVAL_PATH, encoding="utf-8") as f:             # the answer files hold an old copy
+        eval_rows = {r["id"]: r for r in map(json.loads, f)}        # of the key points, so read them fresh
+    chunks = load_all_chunks()
     JUDGMENTS_DIR.mkdir(parents=True, exist_ok=True)
 
     results = []
     with open(JUDGMENTS_DIR / name, "w", encoding="utf-8") as f:
         for row in rows:
-            eval_row = eval_rows[row["id"]]                         # NEW
+            eval_row = eval_rows[row["id"]]
             if not eval_row["key_points"]:  # unanswerable: the refusal check already scores these
                 continue
             result = {"id": row["id"], "refused": row["refused"], "judge_declined": False,
-                      "covered": 0, "total": len(eval_row["key_points"]),                      # CHANGED
-                      "details_covered": 0, "details_total": len(eval_row["details"]),         # NEW
-                      "wrong_statements": [], "checks": [], "detail_checks": []}               # CHANGED
+                      "covered": 0, "total": len(eval_row["key_points"]),
+                      "details_covered": 0, "details_total": len(eval_row["details"]),
+                      "wrong_statements": [], "checks": [], "detail_checks": []}
             if not row["refused"]:         # a refusal covers 0 key points, no API call needed
-                judgment = judge_answer(row, eval_row, chunks)      # CHANGED: added eval_row
+                judgment = judge_answer(row, eval_row, chunks)
                 if judgment is None:
                     result["judge_declined"] = True
                 else:
-                    # CHANGED: keep only as many checks as points were sent, so an extra one can't add to the score
+                    # keep only as many checks as points were sent, so an extra one can't add to the score
                     result["checks"] = judgment["key_points"][:result["total"]]
                     result["covered"] = sum(check["covered"] for check in result["checks"])
-                    result["detail_checks"] = judgment["details"][:result["details_total"]]    # NEW
+                    result["detail_checks"] = judgment["details"][:result["details_total"]]
                     result["details_covered"] = sum(check["covered"] for check in result["detail_checks"])
                     result["wrong_statements"] = judgment["wrong_statements"]
                     if (len(judgment["key_points"]), len(judgment["details"])) != (result["total"], result["details_total"]):
-                        print(f"  warning: the judge returned a different number of points for {row['id']}")  # NEW
+                        print(f"  warning: the judge returned a different number of points for {row['id']}")
             f.write(json.dumps(result, ensure_ascii=False) + "\n")
             results.append(result)
-            print(f"{row['id']:4} {'refused' if row['refused'] else 'answered':8}  "                    # CHANGED
+            print(f"{row['id']:4} {'refused' if row['refused'] else 'answered':8}  "
                   f"key points {result['covered']}/{result['total']}  "
                   f"details {result['details_covered']}/{result['details_total']}  "
                   f"wrong {len(result['wrong_statements'])}")
 
     covered = sum(r["covered"] for r in results)
     total = sum(r["total"] for r in results)
-    details_covered = sum(r["details_covered"] for r in results)                                   # NEW
-    details_total = sum(r["details_total"] for r in results)                                       # NEW
+    details_covered = sum(r["details_covered"] for r in results)
+    details_total = sum(r["details_total"] for r in results)
     print(f"\n{model} judged by {JUDGE_MODEL}: {len(results)} answerable questions")
     print(f"  key points covered:  {covered}/{total} ({covered / total:.0%})")
     print(f"  complete answers:    {sum(r['covered'] == r['total'] for r in results)}/{len(results)}")
-    print(f"  details covered:     {details_covered}/{details_total} ({details_covered / details_total:.0%})")  # NEW
+    print(f"  details covered:     {details_covered}/{details_total} ({details_covered / details_total:.0%})")
     print(f"  wrong statements:    {sum(len(r['wrong_statements']) for r in results)}")
     print(f"judgments saved to {JUDGMENTS_DIR / name}")

@@ -18,14 +18,14 @@ PAPERS_DIR = PROJECT_ROOT / "data" / "papers"
 TEX_DIR = PAPERS_DIR / "tex"
 PAPERS_CONFIG_PATH = PROJECT_ROOT / "config" / "papers.toml"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
-EMBEDDINGS_DIR = PROJECT_ROOT / "data" / "embeddings"   # NEW: one folder per model inside
+EMBEDDINGS_DIR = PROJECT_ROOT / "data" / "embeddings"   # one folder per model inside
 EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-4B"
 RERANK_MODEL = "BAAI/bge-reranker-base"
-SEARCH_METHOD = "dense"                         # CHANGED: was hybrid+rerank
+SEARCH_METHOD = "dense"
 LLM_MODEL = "qwen3.5:9b"
 JUDGE_MODEL = "claude-opus-5-5"
-MODELS = ["qwen3.5:9b", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]   # NEW: what the app may call
-CHATS_DIR = PROJECT_ROOT / "data" / "chats"             # NEW: one JSON file per chat
+MODELS = ["qwen3.5:9b", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]   # what the app may call
+CHATS_DIR = PROJECT_ROOT / "data" / "chats"             # one JSON file per chat
 
 ##### Load book details from config: books.toml
 
@@ -37,7 +37,7 @@ def load_books(config_path=CONFIG_PATH):
 
 
 def load_papers(config_path=PAPERS_CONFIG_PATH):
-    """Read the paper catalog. Shared storage uses each document's filename stem."""
+    """Read the paper settings, check them, and return them as a list of dictionaries."""
     with open(config_path, "rb") as f:
         papers = tomllib.load(f)["papers"]
     stems = {Path(b["file"]).stem.casefold() for b in load_books()}
