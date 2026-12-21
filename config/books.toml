@@ -54,5 +54,5 @@ publisher = "packt"
 start_index = 21
 end_index = 262
 chapter_level = 1
-footnote_line = -1  # Disable footnote splitting for this PDF
+footnote_line = -1  # -1 turns footnote splitting off for this book
 code_font = "CourierStd"

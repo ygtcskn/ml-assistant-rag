@@ -5,6 +5,10 @@
   <img src="docs/images/papers.png" alt="Some of the 20 research papers in the assistant" width="49%">
 </p>
 
+<p align="center">
+  <b>Try it online:</b> <a href="https://huggingface.co/spaces/ygtcskn/ml-assistant-rag">ML Assistant RAG on Hugging Face Spaces</a>
+</p>
+
 My previous project, [Fantezi Analiz](https://github.com/ygtcskn/fantasy-analysis-project), has an
 AI assistant for Süper Lig statistics. It answers by calling tools: for a question like "Who led the
 league in goals in 2023/24?" the model asks for a leaderboard, I check the request against the tool's

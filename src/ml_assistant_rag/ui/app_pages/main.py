@@ -129,7 +129,7 @@ except requests.ConnectionError:
     st.stop()
 
 
-# the panels grow with the window (1080p, 1440p, 4K), the PANEL_HEIGHT numbers are only the starting point
+# the panels fit the window (on the public site: the screen), the PANEL_HEIGHT numbers are only the starting point
 st.html(f"""<style>
 [data-testid="stMainBlockContainer"] {{ padding-top: 3rem; }}   /* the title closer to the top (Streamlit's default is 6rem) */
 {PANEL_CSS}[data-testid="stLayoutWrapper"]:has(> .st-key-sources_panel),
